@@ -22,12 +22,10 @@
 
 ### 组员交付入口（免 GitHub 账号）
 
-不用注册 GitHub、不用配置 Git，打开下面的直投台即可把代码/文档**直接提交到本仓库 `dev` 分支的对应目录**：
+不用注册 GitHub、不用配置 Git，打开下面的直投台即可把代码/文档**直接提交到本仓库 `main` 分支的对应目录**：
 
 - 直投台：https://repo-drop-upload.app.workbuddy.host/?sharecode=PR5OLTPQXV
 - 操作：选角色 → 填提交人与文件名 → 粘贴代码或上传文件 → 点「提交」，文件直接进入本仓库对应目录
-
-> 需要 Git 命令行的成员仍可按下方流程 clone 并在自己的 `feature/roleN-xxx` 分支开发；两种方式提交到同一个仓库，互不冲突。
 
 ## 必读契约（动手前先看）
 
@@ -42,8 +40,6 @@
 ```bash
 git clone https://github.com/LJQ12310208/spark-tourism-recsys.git
 cd spark-tourism-recsys
-git checkout dev
-git checkout -b feature/roleN-xxx   # N 换成自己的角色编号 2~5
 cp .env.example .env                # 填写本机 MySQL 密码等
 ```
 
