@@ -19,7 +19,17 @@
 ## 远端仓库
 
 **https://github.com/LJQ12310208/spark-tourism-recsys**
-克隆前需由角色 1 在 GitHub `Settings → Collaborators` 中邀请为 Write 权限并接受邀请。
+
+### 组员交付入口（免 GitHub 账号）
+
+不用注册 GitHub、不用配置 Git，打开下面的直投台即可把代码/文档**直接提交到本仓库 `dev` 分支的对应目录**：
+
+- 直投台：https://repo-drop-upload.app.workbuddy.host/?sharecode=PR5OLTPQXV
+- 小组访问码：`tourism2026`（问队长获取）
+- 操作：选角色 → 自动带出分工目录 → 填文件名与说明 → 粘贴代码或上传文件 → 点「直接提交到 GitHub 仓库」
+- 提交后右侧「仓库当前文件」实时刷新，也可直接回到本仓库页面查看
+
+> 需要 Git 命令行的成员仍可按下方流程 clone 并在自己的 `feature/roleN-xxx` 分支开发；两种方式提交到同一个仓库，互不冲突。
 
 ## 必读契约（动手前先看）
 
