@@ -1,0 +1,8 @@
+[
+  {"behavior_type":"view","spot_id":107},
+  {"behavior_type":"view","spot_id":111},
+  {"behavior_type":"fav","spot_id":107},
+  {"behavior_type":"rate","spot_id":107,"rating":5},
+  {"behavior_type":"rate","spot_id":107,"rating":2},
+  {"behavior_type":"unfav","spot_id":107}
+]

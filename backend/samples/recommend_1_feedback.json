@@ -1,0 +1,201 @@
+{
+  "code": 200,
+  "msg": "success",
+  "data": {
+    "weights": {
+      "自然风光": 2,
+      "历史古迹": 3.75,
+      "博物展览": 4.25,
+      "亲子游乐": 1.5,
+      "休闲度假": 2,
+      "城市观光": 1
+    },
+    "items": [
+      {
+        "spot_id": 109,
+        "spot_name": "青瓷展馆",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "博物展览"
+        ],
+        "price": 50.0,
+        "rating": 4.5,
+        "pred_score": 98.0,
+        "score_detail": {
+          "interest": 80.0,
+          "rating": 18.0
+        },
+        "rec_reason": "博物展览权重 4.25｜兴趣 80 分，口碑 18 分",
+        "rank_no": 1
+      },
+      {
+        "spot_id": 107,
+        "spot_name": "古城遗址馆",
+        "province": "江苏",
+        "city": "南京",
+        "tags": [
+          "历史古迹",
+          "博物展览"
+        ],
+        "price": 20.0,
+        "rating": 4.7,
+        "pred_score": 94.1,
+        "score_detail": {
+          "interest": 75.3,
+          "rating": 18.8
+        },
+        "rec_reason": "历史古迹权重 3.75、博物展览权重 4.25｜兴趣 75.3 分，口碑 18.8 分",
+        "rank_no": 2
+      },
+      {
+        "spot_id": 110,
+        "spot_name": "山城古堡",
+        "province": "江苏",
+        "city": "南京",
+        "tags": [
+          "历史古迹"
+        ],
+        "price": 60.0,
+        "rating": 4.9,
+        "pred_score": 90.2,
+        "score_detail": {
+          "interest": 70.6,
+          "rating": 19.6
+        },
+        "rec_reason": "历史古迹权重 3.75｜兴趣 70.6 分，口碑 19.6 分",
+        "rank_no": 3
+      },
+      {
+        "spot_id": 111,
+        "spot_name": "星空科学馆",
+        "province": "江苏",
+        "city": "南京",
+        "tags": [
+          "博物展览",
+          "亲子游乐"
+        ],
+        "price": 120.0,
+        "rating": 4.6,
+        "pred_score": 72.5,
+        "score_detail": {
+          "interest": 54.1,
+          "rating": 18.4
+        },
+        "rec_reason": "博物展览权重 4.25、亲子游乐权重 1.5｜兴趣 54.1 分，口碑 18.4 分",
+        "rank_no": 4
+      },
+      {
+        "spot_id": 108,
+        "spot_name": "南桥老街",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "历史古迹",
+          "城市观光"
+        ],
+        "price": 0.0,
+        "rating": 4.5,
+        "pred_score": 62.7,
+        "score_detail": {
+          "interest": 44.7,
+          "rating": 18.0
+        },
+        "rec_reason": "历史古迹权重 3.75、城市观光权重 1｜兴趣 44.7 分，口碑 18 分",
+        "rank_no": 5
+      },
+      {
+        "spot_id": 102,
+        "spot_name": "云峰观景台",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "自然风光"
+        ],
+        "price": 80.0,
+        "rating": 4.9,
+        "pred_score": 57.2,
+        "score_detail": {
+          "interest": 37.6,
+          "rating": 19.6
+        },
+        "rec_reason": "自然风光权重 2｜兴趣 37.6 分，口碑 19.6 分",
+        "rank_no": 6
+      },
+      {
+        "spot_id": 104,
+        "spot_name": "松湖度假区",
+        "province": "江苏",
+        "city": "南京",
+        "tags": [
+          "自然风光",
+          "休闲度假"
+        ],
+        "price": 150.0,
+        "rating": 4.8,
+        "pred_score": 56.8,
+        "score_detail": {
+          "interest": 37.6,
+          "rating": 19.2
+        },
+        "rec_reason": "自然风光权重 2、休闲度假权重 2｜兴趣 37.6 分，口碑 19.2 分",
+        "rank_no": 7
+      },
+      {
+        "spot_id": 101,
+        "spot_name": "青溪森林公园",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "自然风光",
+          "休闲度假"
+        ],
+        "price": 50.0,
+        "rating": 4.6,
+        "pred_score": 56.0,
+        "score_detail": {
+          "interest": 37.6,
+          "rating": 18.4
+        },
+        "rec_reason": "自然风光权重 2、休闲度假权重 2｜兴趣 37.6 分，口碑 18.4 分",
+        "rank_no": 8
+      },
+      {
+        "spot_id": 103,
+        "spot_name": "白鹭湿地",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "自然风光"
+        ],
+        "price": 0.0,
+        "rating": 4.5,
+        "pred_score": 55.6,
+        "score_detail": {
+          "interest": 37.6,
+          "rating": 18.0
+        },
+        "rec_reason": "自然风光权重 2｜兴趣 37.6 分，口碑 18 分",
+        "rank_no": 9
+      },
+      {
+        "spot_id": 112,
+        "spot_name": "彩虹乐园",
+        "province": "浙江",
+        "city": "杭州",
+        "tags": [
+          "亲子游乐"
+        ],
+        "price": 160.0,
+        "rating": 4.8,
+        "pred_score": 47.4,
+        "score_detail": {
+          "interest": 28.2,
+          "rating": 19.2
+        },
+        "rec_reason": "亲子游乐权重 1.5｜兴趣 28.2 分，口碑 19.2 分",
+        "rank_no": 10
+      }
+    ]
+  }
+}

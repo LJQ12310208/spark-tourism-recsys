@@ -1,0 +1,35 @@
+"""只为本地 SQLite 演示和自动化测试载入联调包的虚构样例。"""
+import csv
+import json
+from pathlib import Path
+
+from sqlalchemy import select
+from werkzeug.security import generate_password_hash
+
+from .database import schema, spots, users
+
+SAMPLES = Path(__file__).parent / "samples"
+
+
+def load_spots(filename="spots.csv"):
+    with (SAMPLES / filename).open(encoding="utf-8-sig", newline="") as f:
+        rows = list(csv.DictReader(f))
+    for row in rows:
+        row["spot_id"] = int(row["spot_id"])
+        for key in ("price", "rating"):
+            row[key] = float(row[key]) if row[key] else None
+    return rows
+
+
+def init_demo(engine):
+    schema.create_all(engine)
+    with engine.begin() as db:
+        if db.scalar(select(spots.c.spot_id).limit(1)) is None:
+            db.execute(spots.insert(), load_spots())
+        if db.scalar(select(users.c.user_id).limit(1)) is None:
+            for profile in json.loads((SAMPLES / "profiles.json").read_text(encoding="utf-8")):
+                uid = profile["user_id"]
+                db.execute(users.insert().values(
+                    user_id=uid, username=f"demo{uid}", password_hash=generate_password_hash("123456"),
+                    prefer_tags=",".join(profile["prefer_tags"]),
+                ))
