@@ -1,0 +1,46 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Java / Spark
+*.class
+spark-warehouse/
+metastore_db/
+derby.log
+
+# 数据与模型产物（不入库，仅放 sample 与下载脚本）
+data/raw/*.csv
+data/raw/*.zip
+data/raw/*.json
+data/parquet/
+data/models/
+*.parquet
+
+# 环境变量与密钥
+.env
+*.pem
+*.key
+
+# 前端
+node_modules/
+dist/
+frontend/.vite/
+
+# 日志与临时文件
+*.log
+logs/
+.DS_Store
+Thumbs.db
+*.tmp
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# 允许保留占位文件
+!.gitkeep

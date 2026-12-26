@@ -1,0 +1,218 @@
+openapi: 3.0.3
+info:
+  title: 中国旅游推荐系统 API 契约
+  version: "1.0.0"
+  description: 全组唯一前后端对接基准；统一响应包装，字段 snake_case，地图底图由合规地图服务提供。
+servers:
+  - url: http://127.0.0.1:5000/api
+    description: 本地开发服务
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Response:
+      type: object
+      required: [code, msg, data]
+      properties:
+        code: { type: integer, example: 200 }
+        msg: { type: string, example: success }
+        data: {}
+    SpotVO:
+      type: object
+      properties:
+        spot_id: { type: integer, example: 1001 }
+        spot_name: { type: string, example: 八达岭长城 }
+        province: { type: string, example: 北京市 }
+        city: { type: string, example: 北京市 }
+        level: { type: string, example: "5A" }
+        rating: { type: number, example: 4.10 }
+        price: { type: number, nullable: true, example: 40.00 }
+        sales: { type: integer, example: 16382 }
+        tags: { type: array, items: { type: string } }
+        intro: { type: string }
+        comment_text: { type: string }
+        suggested_season: { type: string }
+        suggested_duration: { type: string }
+        address: { type: string }
+        img_url: { type: string }
+        lng: { type: number, example: 116.0160 }
+        lat: { type: number, example: 40.4319 }
+        coord_sys: { type: string, example: WGS84 }
+        cluster_id: { type: integer, nullable: true }
+    RecommendVO:
+      allOf:
+        - $ref: "#/components/schemas/SpotVO"
+        - type: object
+          properties:
+            pred_score: { type: number, example: 4.63 }
+            source: { type: string, enum: [als, coldstart, popular, rerank] }
+            rec_reason: { type: string, example: "与你收藏的 5A 人文古迹高度相似 · 符合预算 · 适宜春季" }
+    ProfileInput:
+      type: object
+      required: [user_id, prefer_tags, budget_level, prefer_season]
+      properties:
+        user_id: { type: integer }
+        prefer_tags: { type: array, items: { type: string } }
+        budget_level: { type: string, enum: [low, mid, high] }
+        prefer_season: { type: string, enum: [春, 夏, 秋, 冬, 不限] }
+    BehaviorInput:
+      type: object
+      required: [user_id, spot_id, behavior_type]
+      properties:
+        user_id: { type: integer }
+        spot_id: { type: integer }
+        behavior_type: { type: string, enum: [view, fav, rate] }
+        rating: { type: number, minimum: 1, maximum: 5, nullable: true }
+paths:
+  /auth/register:
+    post:
+      summary: 用户注册
+      tags: [用户与画像]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string, minLength: 3, maxLength: 32 }
+                password: { type: string, minLength: 6 }
+      responses:
+        "200":
+          description: 注册成功，返回 user_id 与 token
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Response" }
+  /auth/login:
+    post:
+      summary: 用户登录
+      tags: [用户与画像]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [username, password]
+              properties:
+                username: { type: string }
+                password: { type: string }
+      responses:
+        "200": { description: 登录成功 }
+        "401": { description: 用户名或密码错误 }
+  /user/profile:
+    put:
+      summary: 保存兴趣画像（冷启动输入）
+      tags: [用户与画像]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/ProfileInput" }
+      responses:
+        "200": { description: 保存成功 }
+  /spots:
+    get:
+      summary: 景点多条件检索与分页
+      tags: [景点与交互]
+      parameters:
+        - { name: province, in: query, schema: { type: string } }
+        - { name: city, in: query, schema: { type: string } }
+        - { name: level, in: query, schema: { type: string } }
+        - { name: max_price, in: query, schema: { type: number } }
+        - { name: min_rating, in: query, schema: { type: number } }
+        - { name: season, in: query, schema: { type: string } }
+        - { name: keyword, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer, default: 1 } }
+        - { name: size, in: query, schema: { type: integer, default: 20, maximum: 100 } }
+      responses:
+        "200": { description: 分页景点列表 }
+  /spots/{spot_id}:
+    get:
+      summary: 景点详情
+      tags: [景点与交互]
+      parameters:
+        - { name: spot_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: 完整 SpotVO }
+        "404": { description: 景点不存在 }
+  /behavior:
+    post:
+      summary: 记录用户浏览、收藏与评分
+      tags: [景点与交互]
+      security: [{ bearerAuth: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/BehaviorInput" }
+      responses:
+        "200": { description: 行为已入库 }
+  /recommend/{user_id}:
+    get:
+      summary: 获取个性化推荐（ALS + 三级兜底 + 即时重排）
+      tags: [推荐核心]
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { type: integer } }
+        - { name: province, in: query, schema: { type: string } }
+        - { name: max_price, in: query, schema: { type: number } }
+        - { name: season, in: query, schema: { type: string } }
+        - { name: size, in: query, schema: { type: integer, default: 10, maximum: 20 } }
+      responses:
+        "200":
+          description: 推荐列表，data 含 strategy、updated_at、count、items(RecommendVO[])
+        "503": { description: 热门兜底结果，结构同 200 }
+  /dashboard/china-map:
+    get:
+      summary: 省份指标与景点经纬度点位（不含底图 GeoJSON）
+      tags: [可视化大屏]
+      responses:
+        "200": { description: data 含 provinces[] 与 points[]（前 2000 点） }
+  /dashboard/city-top:
+    get:
+      summary: 热门旅游城市 TOP15
+      tags: [可视化大屏]
+      parameters:
+        - { name: limit, in: query, schema: { type: integer, default: 15 } }
+      responses:
+        "200": { description: 城市排行数组 }
+  /dashboard/price-rating:
+    get:
+      summary: 票价区间与评分分布
+      tags: [可视化大屏]
+      responses:
+        "200": { description: data 含 buckets[] 与 scatter[] }
+  /dashboard/wordcloud:
+    get:
+      summary: 景点评语词频
+      tags: [可视化大屏]
+      parameters:
+        - { name: province, in: query, schema: { type: string } }
+        - { name: limit, in: query, schema: { type: integer, default: 80 } }
+      responses:
+        "200": { description: 词频数组 [{word, count}] }
+  /dashboard/sentiment:
+    get:
+      summary: 评论情感占比
+      tags: [可视化大屏]
+      responses:
+        "200": { description: positive/neutral/negative 百分比 }
+  /dashboard/user-radar/{user_id}:
+    get:
+      summary: 用户兴趣画像五维雷达数据
+      tags: [可视化大屏]
+      parameters:
+        - { name: user_id, in: path, required: true, schema: { type: integer } }
+      responses:
+        "200": { description: dimensions[] 固定五维，取值 0~100 }
+  /health:
+    get:
+      summary: 服务健康检查
+      tags: [运维]
+      responses:
+        "200": { description: status、db、time }
