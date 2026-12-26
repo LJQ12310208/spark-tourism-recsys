@@ -1,0 +1,2136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>智游中国 · 个性化文旅推荐与省市交互地图</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --bg-paper: #F4F7F5;
+      --bg-mist: #E7F0EC;
+      --jade-deep: #1B524A;
+      --jade-mid: #2C7A6E;
+      --jade-soft: #DCEBE6;
+      --amber-accent: #D97736;
+      --amber-soft: #FDF3E7;
+      --ink-main: #1F2D2B;
+      --ink-muted: #5C706C;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+      color: var(--ink-main);
+      background: radial-gradient(circle at 18% 12%, #FAFBF9 0%, #EEF4F1 52%, #E1ECE7 100%);
+      overflow-x: hidden;
+    }
+
+    .glass-panel {
+      background: rgba(255, 255, 255, 0.96);
+      border: 1px solid rgba(27, 82, 74, 0.12);
+      box-shadow: 0 8px 24px rgba(27, 82, 74, 0.07);
+    }
+
+    .glass-hover-card {
+      background: #FFFFFF;
+      border: 1px solid rgba(27, 82, 74, 0.18);
+      box-shadow: 0 14px 32px rgba(20, 60, 54, 0.16);
+      will-change: transform, opacity;
+      transition: opacity 0.12s ease;
+    }
+
+    /* 零模糊滤镜开销的 60fps 矢量上浮交互 */
+    .geo-region {
+      cursor: pointer;
+    }
+
+    .geo-lift-shadow {
+      pointer-events: none;
+      fill: rgba(20, 62, 56, 0.22);
+      transform: translate(0px, 4px);
+    }
+
+    .geo-lift-clone {
+      pointer-events: none;
+      fill: #1B524A;
+      stroke: #D97736;
+      stroke-width: 2px;
+      vector-effect: non-scaling-stroke;
+      transform: translate(0px, -6px);
+      will-change: transform;
+    }
+
+    .geo-label {
+      pointer-events: none;
+      user-select: none;
+      font-weight: 600;
+      transition: fill 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .geo-label.is-lifted {
+      fill: #FFFFFF !important;
+      font-weight: 700;
+      transform: translateY(-7px);
+    }
+
+
+
+    .tag-pill {
+      transition: all 0.18s ease;
+    }
+
+    .tag-pill.selected {
+      background-color: var(--jade-deep);
+      color: #ffffff;
+      border-color: var(--jade-deep);
+      box-shadow: 0 4px 10px rgba(27, 82, 74, 0.22);
+    }
+
+    .custom-scroll::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(27, 82, 74, 0.22);
+      border-radius: 999px;
+    }
+    .custom-scroll::-webkit-scrollbar-thumb:hover {
+      background: rgba(27, 82, 74, 0.4);
+    }
+
+    .star-btn {
+      transition: transform 0.14s ease, color 0.14s ease;
+    }
+    .star-btn:hover {
+      transform: scale(1.18);
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- 顶部悬浮导航栏 -->
+  <header class="sticky top-0 z-30 px-3 sm:px-6 pt-3 pb-2">
+    <div class="glass-panel rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+      <!-- 品牌与地图面包屑 -->
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="btnBrandHome" type="button" class="flex items-center gap-2.5 group focus:outline-none">
+          <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#1B524A] to-[#2E8B78] text-white flex items-center justify-center shadow-md group-hover:scale-105 transition-transform">
+            <i data-lucide="compass" class="w-5 h-5"></i>
+          </div>
+          <div class="text-left leading-tight">
+            <div class="font-bold text-[15px] tracking-wide text-[#1B524A]">智游中国</div>
+            <div class="text-[11px] text-[#5C706C] hidden sm:block">Spark 个性化文旅地图</div>
+          </div>
+        </button>
+
+        <div class="h-6 w-px bg-[#1B524A]/15 hidden md:block"></div>
+
+        <!-- 面包屑导航 -->
+        <nav aria-label="地图层级导航" class="flex items-center gap-1.5 text-sm">
+          <button id="btnBackChina" type="button" class="px-2.5 py-1 rounded-lg font-medium text-[#1B524A] hover:bg-[#DCEBE6]/70 transition flex items-center gap-1">
+            <i data-lucide="map" class="w-3.5 h-3.5"></i>
+            <span>中国全图</span>
+          </button>
+          <span id="crumbSep1" class="text-[#5C706C]/60 hidden">/</span>
+          <button id="btnCrumbProvince" type="button" class="px-2.5 py-1 rounded-lg font-semibold text-[#D97736] bg-[#FDF3E7] hidden"></button>
+          <span id="crumbSep2" class="text-[#5C706C]/60 hidden">/</span>
+          <span id="crumbCity" class="px-2.5 py-1 rounded-lg font-medium text-[#1B524A] bg-[#DCEBE6]/80 hidden"></span>
+        </nav>
+      </div>
+
+      <!-- 右侧功能区：票价筛选 + 兴趣画像 + 接口状态 + 登录用户 -->
+      <div class="flex items-center gap-2 flex-wrap">
+        <div class="flex items-center gap-1.5 bg-[#F4F7F5] border border-[#1B524A]/12 rounded-xl px-2.5 py-1.5 text-xs">
+          <i data-lucide="ticket" class="w-3.5 h-3.5 text-[#2C7A6E]"></i>
+          <label for="priceFilter" class="text-[#5C706C] hidden sm:inline">票价</label>
+          <select id="priceFilter" class="bg-transparent font-medium text-[#1F2D2B] focus:outline-none cursor-pointer">
+            <option value="">不限</option>
+            <option value="0">仅免费 (¥0)</option>
+            <option value="50">≤ ¥50</option>
+            <option value="100">≤ ¥100</option>
+            <option value="200">≤ ¥200</option>
+          </select>
+        </div>
+
+        <button id="btnOpenProfile" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#1B524A]/15 text-[#1B524A] hover:bg-[#DCEBE6]/60 transition flex items-center gap-1.5">
+          <i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i>
+          <span>兴趣画像</span>
+        </button>
+
+        <button id="btnOpenApiModal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#1B524A]/15 text-[#5C706C] hover:text-[#1B524A] hover:bg-[#DCEBE6]/50 transition flex items-center gap-1" title="查看后端接口对接配置">
+          <i data-lucide="plug" class="w-3.5 h-3.5"></i>
+          <span class="hidden lg:inline">接口对接</span>
+        </button>
+
+        <button id="btnAuthAction" type="button" class="px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#1B524A] text-white hover:bg-[#143F39] shadow-sm transition flex items-center gap-1.5">
+          <i data-lucide="user-circle" class="w-4 h-4"></i>
+          <span id="authBtnLabel">登录 / 注册</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- 主体全屏交互地图画布 -->
+  <main class="relative flex-1 px-3 sm:px-6 pb-4 flex flex-col">
+    <div id="mapWorkspace" class="relative flex-1 min-h-[600px] lg:min-h-[660px] rounded-3xl glass-panel overflow-hidden flex flex-col">
+
+      <!-- 地图顶部状态与快捷提示条 -->
+      <div class="relative z-10 px-4 sm:px-5 pt-3.5 pb-2 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+        <div class="pointer-events-auto flex items-center gap-2 flex-wrap">
+          <span id="mapLevelBadge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-[#1B524A] text-white shadow-sm">
+            <span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>
+            全国省级视图 · 含台湾省与港澳
+          </span>
+          <span id="mapHintText" class="text-xs text-[#5C706C] bg-white/85 px-3 py-1 rounded-full border border-[#1B524A]/10">
+            鼠标移入省份上浮查看推荐 · 点击省份进入市级放大地图
+          </span>
+        </div>
+
+        <div class="pointer-events-auto flex items-center gap-2">
+          <button id="btnReturnChinaFloat" type="button" class="hidden px-3.5 py-1.5 rounded-xl text-xs font-semibold bg-[#D97736] text-white hover:bg-[#C06327] shadow-md transition flex items-center gap-1.5">
+            <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+            <span>返回中国全图</span>
+          </button>
+          <button id="btnQuickTaiwan" type="button" class="px-3 py-1.5 rounded-xl text-xs font-medium bg-white/90 border border-[#1B524A]/15 text-[#1B524A] hover:bg-[#FDF3E7] hover:border-[#D97736]/40 hover:text-[#D97736] transition flex items-center gap-1" title="快速进入台湾省地图">
+            <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+            <span>台湾省</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 地图渲染主容器（D3 SVG 矢量地图 + 离线地理拓扑网格无缝兜底） -->
+      <div class="relative flex-1 w-full h-[560px] lg:h-[630px] flex items-center justify-center">
+        <div id="mapSvgHost" class="w-full h-full"></div>
+
+        <!-- 地图缩放控制条 -->
+        <div id="mapZoomControls" class="hidden sm:flex flex-col gap-1 absolute right-4 bottom-4 z-10 glass-panel rounded-xl p-1">
+          <button id="btnZoomIn" type="button" class="w-7 h-7 rounded-lg hover:bg-[#DCEBE6] text-[#1B524A] font-bold text-sm flex items-center justify-center transition" title="放大地图">+</button>
+          <button id="btnZoomOut" type="button" class="w-7 h-7 rounded-lg hover:bg-[#DCEBE6] text-[#1B524A] font-bold text-sm flex items-center justify-center transition" title="缩小地图">−</button>
+          <button id="btnZoomReset" type="button" class="w-7 h-7 rounded-lg hover:bg-[#DCEBE6] text-[#5C706C] hover:text-[#1B524A] text-[11px] font-semibold flex items-center justify-center transition" title="重置视野">1:1</button>
+        </div>
+
+        <!-- 地图网络异常重试层 -->
+        <div id="mapErrorOverlay" class="hidden absolute inset-0 bg-[#F4F7F5]/95 flex flex-col items-center justify-center z-20 p-6 text-center">
+          <i data-lucide="wifi-off" class="w-10 h-10 text-[#D97736] mb-3"></i>
+          <div class="text-base font-bold text-[#1F2D2B] mb-1">矢量地图数据加载失败</div>
+          <p class="text-xs text-[#5C706C] max-w-md mb-4">请确认当前网络可访问 jsDelivr CDN，然后点击下方按钮重新加载正版行政区划地图。</p>
+          <button id="btnRetryMap" type="button" class="px-4 py-2 rounded-xl bg-[#1B524A] text-white text-xs font-semibold hover:bg-[#143F39] transition">重新加载地图</button>
+        </div>
+
+        <!-- 地图加载态 -->
+        <div id="mapLoadingOverlay" class="hidden absolute inset-0 bg-[#F4F7F5]/75 backdrop-blur-sm flex flex-col items-center justify-center z-20">
+          <div class="w-9 h-9 rounded-full border-4 border-[#DCEBE6] border-t-[#1B524A] animate-spin mb-3"></div>
+          <div id="mapLoadingText" class="text-sm font-medium text-[#1B524A]">正在加载标准行政区划地图...</div>
+        </div>
+
+        <!-- 左侧悬浮：实时 6 维兴趣权重卡片 -->
+        <aside id="weightFloatPanel" class="hidden md:flex flex-col gap-2.5 absolute left-4 bottom-4 z-10 w-60 glass-panel rounded-2xl p-3.5">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-1.5 text-xs font-bold text-[#1B524A]">
+              <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#D97736]"></i>
+              <span>实时兴趣权重</span>
+            </div>
+            <span id="weightStatusTag" class="text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium">未登录</span>
+          </div>
+          <div id="weightBarsContainer" class="space-y-2"></div>
+          <div class="pt-1 border-t border-[#1B524A]/10 flex items-center justify-between text-[11px] text-[#5C706C]">
+            <span id="historyCountText">最近浏览: 0/15</span>
+            <span id="favCountText">已收藏: 0</span>
+          </div>
+        </aside>
+
+        <!-- 底部图例 -->
+        <div class="hidden sm:flex items-center gap-3.5 absolute left-1/2 -translate-x-1/2 bottom-3 z-10 bg-white/88 backdrop-blur-md px-4 py-1.5 rounded-full border border-[#1B524A]/10 text-[11px] text-[#5C706C] shadow-sm pointer-events-none">
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#DCEBE6] border border-[#2C7A6E]/30"></span>常规推荐</span>
+          <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-sm bg-[#5AA494]"></span>高匹配推荐区</span>
+        </div>
+
+        <!-- 鼠标悬停省/市时的动态悬浮推荐窗（移开即消失，pointer-events: none 绝不闪烁） -->
+        <div id="hoverCard" class="fixed top-0 left-0 z-40 w-[310px] sm:w-[340px] rounded-2xl glass-hover-card p-3.5 pointer-events-none opacity-0" style="transform: translate3d(-9999px, -9999px, 0);">
+          <div class="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-[#1B524A]/10">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-[#D97736] shrink-0"></span>
+              <h3 id="hoverRegionTitle" class="font-bold text-sm text-[#1B524A] truncate">浙江省 · 全省推荐</h3>
+            </div>
+            <span id="hoverRegionBadge" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#DCEBE6] text-[#1B524A] shrink-0">个性化 Top 3</span>
+          </div>
+          <div id="hoverSpotList" class="space-y-2"></div>
+          <div class="mt-2.5 pt-2 border-t border-[#1B524A]/10 flex items-center justify-between text-[11px] text-[#5C706C]">
+            <span id="hoverActionText" class="text-[#2C7A6E] font-medium">点击进入该省放大地图 →</span>
+            <span id="hoverAuthNote" class="text-[#D97736] font-medium hidden">登录后解锁专属排序</span>
+          </div>
+        </div>
+
+        <!-- 右侧滑出抽屉：点击市级后展开该市完整个性化推荐列表（最小层级为市级） -->
+        <aside id="cityDrawer" class="absolute top-3 right-3 bottom-3 z-20 w-[calc(100%-24px)] sm:w-[380px] glass-panel rounded-2xl flex flex-col translate-x-[115%] transition-transform duration-300 ease-out">
+          <div class="px-4 py-3.5 border-b border-[#1B524A]/10 flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736]">市级精选</span>
+                <h2 id="drawerCityTitle" class="font-bold text-base text-[#1B524A] truncate">杭州市</h2>
+              </div>
+              <p id="drawerCitySub" class="text-[11px] text-[#5C706C] mt-0.5">按当前兴趣权重实时排序 · 点击景点查看详情并打分</p>
+            </div>
+            <button id="btnCloseDrawer" type="button" class="w-8 h-8 rounded-xl bg-[#F4F7F5] hover:bg-[#DCEBE6] text-[#5C706C] hover:text-[#1B524A] flex items-center justify-center transition">
+              <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+          </div>
+          <div id="drawerSpotList" class="flex-1 overflow-y-auto custom-scroll p-3.5 space-y-3"></div>
+        </aside>
+      </div>
+    </div>
+  </main>
+
+  <!-- 登录 / 注册弹窗（未登录操作时自动弹出） -->
+  <div id="authModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#102A26]/45 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
+      <div class="bg-gradient-to-r from-[#1B524A] to-[#2C7A6E] px-6 py-5 text-white relative">
+        <button id="btnCloseAuthModal" type="button" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+        <div class="flex items-center gap-2 text-xs text-[#CBE6DF] mb-1">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span>智游推荐 · 账户与兴趣初始化</span>
+        </div>
+        <h2 id="authModalTitle" class="text-xl font-bold tracking-wide">登录开启个性化文旅探索</h2>
+        <p id="authPromptReason" class="text-xs text-white/85 mt-1">登录后可下钻省市地图、查看景点详情、收藏打分并实时更新推荐权重。</p>
+      </div>
+
+      <div class="px-6 pt-4">
+        <div class="grid grid-cols-2 p-1 rounded-xl bg-[#F4F7F5] text-xs font-semibold">
+          <button id="tabLogin" type="button" class="py-2 rounded-lg bg-white text-[#1B524A] shadow-sm transition">账号登录</button>
+          <button id="tabRegister" type="button" class="py-2 rounded-lg text-[#5C706C] hover:text-[#1B524A] transition">新用户注册</button>
+        </div>
+      </div>
+
+      <form id="loginForm" class="px-6 py-5 space-y-4">
+        <div>
+          <label for="loginUsername" class="block text-xs font-semibold text-[#1F2D2B] mb-1.5">用户名</label>
+          <input id="loginUsername" type="text" required placeholder="输入用户名，例如 demo1" class="w-full px-3.5 py-2.5 rounded-xl border border-[#1B524A]/20 text-sm focus:outline-none focus:border-[#1B524A] focus:ring-2 focus:ring-[#1B524A]/15" />
+        </div>
+        <div>
+          <label for="loginPassword" class="block text-xs font-semibold text-[#1F2D2B] mb-1.5">密码</label>
+          <input id="loginPassword" type="password" required placeholder="输入密码" class="w-full px-3.5 py-2.5 rounded-xl border border-[#1B524A]/20 text-sm focus:outline-none focus:border-[#1B524A] focus:ring-2 focus:ring-[#1B524A]/15" />
+        </div>
+        <div id="loginError" class="hidden text-xs text-red-600 bg-red-50 px-3 py-2 rounded-xl"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1B524A] hover:bg-[#143F39] text-white font-semibold text-sm shadow-md transition">
+          立即登录
+        </button>
+
+        <div class="pt-3 border-t border-[#1B524A]/10">
+          <div class="text-[11px] text-[#5C706C] mb-2 font-medium">快速体验演示账号（对齐后端联调 profiles.json）：</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btnDemoUser1" type="button" class="px-3 py-2 rounded-xl border border-[#2C7A6E]/25 bg-[#F4F7F5] hover:bg-[#DCEBE6] text-left transition">
+              <div class="text-xs font-bold text-[#1B524A]">用户1 (demo1)</div>
+              <div class="text-[10px] text-[#5C706C]">自然风光 · 休闲度假</div>
+            </button>
+            <button id="btnDemoUser2" type="button" class="px-3 py-2 rounded-xl border border-[#D97736]/30 bg-[#FDF3E7]/60 hover:bg-[#FDF3E7] text-left transition">
+              <div class="text-xs font-bold text-[#B85E22]">用户2 (demo2)</div>
+              <div class="text-[10px] text-[#7A5B44]">历史古迹 · 博物展览</div>
+            </button>
+          </div>
+        </div>
+      </form>
+
+      <form id="registerForm" class="hidden px-6 py-5 space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="regUsername" class="block text-xs font-semibold text-[#1F2D2B] mb-1.5">用户名</label>
+            <input id="regUsername" type="text" required placeholder="如: xiaoming" class="w-full px-3 py-2 rounded-xl border border-[#1B524A]/20 text-sm focus:outline-none focus:border-[#1B524A]" />
+          </div>
+          <div>
+            <label for="regPassword" class="block text-xs font-semibold text-[#1F2D2B] mb-1.5">密码</label>
+            <input id="regPassword" type="password" required minlength="4" placeholder="至少 4 位" class="w-full px-3 py-2 rounded-xl border border-[#1B524A]/20 text-sm focus:outline-none focus:border-[#1B524A]" />
+          </div>
+        </div>
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-semibold text-[#1F2D2B]">选择初始兴趣标签（必选 2～3 个）</span>
+            <span id="regTagCount" class="text-[11px] font-semibold text-[#D97736]">已选 2 / 3</span>
+          </div>
+          <div id="regTagGrid" class="grid grid-cols-3 gap-2"></div>
+        </div>
+        <div id="registerError" class="hidden text-xs text-red-600 bg-red-50 px-3 py-2 rounded-xl"></div>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-[#1B524A] hover:bg-[#143F39] text-white font-semibold text-sm shadow-md transition">
+          注册并进入地图
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- 景点详情与行为反馈弹窗 (view / fav / unfav / rate) -->
+  <div id="spotDetailModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#102A26]/45 backdrop-blur-sm">
+    <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
+      <div class="bg-gradient-to-br from-[#1B524A] via-[#266B60] to-[#368E7D] px-6 py-5 text-white relative">
+        <button id="btnCloseSpotModal" type="button" class="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center transition">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+        <div class="flex items-center gap-2 text-xs text-[#D1EBE4] mb-1.5">
+          <i data-lucide="map-pin" class="w-3.5 h-3.5"></i>
+          <span id="detailLocation">浙江 · 杭州</span>
+          <span class="opacity-50">|</span>
+          <span id="detailSpotId">ID #101</span>
+        </div>
+        <h2 id="detailSpotName" class="text-xl font-bold">景点名称</h2>
+        <div id="detailTags" class="flex flex-wrap gap-1.5 mt-2.5"></div>
+      </div>
+
+      <div class="p-6 space-y-4">
+        <div class="grid grid-cols-3 gap-2.5">
+          <div class="rounded-2xl bg-[#F4F7F5] p-3 text-center">
+            <div class="text-[11px] text-[#5C706C]">平台口碑</div>
+            <div id="detailRating" class="text-lg font-bold text-[#1B524A] mt-0.5">4.8</div>
+          </div>
+          <div class="rounded-2xl bg-[#F4F7F5] p-3 text-center">
+            <div class="text-[11px] text-[#5C706C]">基础门票</div>
+            <div id="detailPrice" class="text-lg font-bold text-[#D97736] mt-0.5">¥50</div>
+          </div>
+          <div class="rounded-2xl bg-[#FDF3E7] p-3 text-center">
+            <div class="text-[11px] text-[#8F5325]">个性化预测分</div>
+            <div id="detailPredScore" class="text-lg font-bold text-[#D97736] mt-0.5">98.4</div>
+          </div>
+        </div>
+
+        <div class="rounded-2xl bg-[#EEF5F2] border border-[#1B524A]/10 px-4 py-3">
+          <div class="text-[11px] font-bold text-[#1B524A] mb-1 flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#D97736]"></i>
+            <span>个性化推荐依据</span>
+          </div>
+          <p id="detailRecReason" class="text-xs text-[#2C4743] leading-relaxed"></p>
+        </div>
+
+        <p id="detailIntro" class="text-xs text-[#5C706C] leading-relaxed"></p>
+
+        <div class="pt-3 border-t border-[#1B524A]/10 flex flex-wrap items-center justify-between gap-3">
+          <button id="btnToggleFavorite" type="button" class="px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 transition">
+            <i data-lucide="heart" class="w-4 h-4"></i>
+            <span id="favBtnText">收藏景点</span>
+          </button>
+
+          <div class="flex items-center gap-2">
+            <span class="text-xs text-[#5C706C] font-medium">我的评分：</span>
+            <div id="detailStarGroup" class="flex items-center gap-1"></div>
+            <span id="detailUserRatingText" class="text-xs font-bold text-[#D97736] min-w-[36px]">未评</span>
+          </div>
+        </div>
+        <div class="text-[11px] text-[#5C706C] bg-[#F4F7F5] rounded-xl px-3 py-2 flex items-center gap-1.5">
+          <i data-lucide="activity" class="w-3.5 h-3.5 text-[#2C7A6E] shrink-0"></i>
+          <span>已自动记录本次浏览（最近 15 景点窗口），收藏与评分会立即重算你的 6 维兴趣权重。</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 兴趣画像与标签修改弹窗 (GET / PUT /api/user/profile) -->
+  <div id="profileModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#102A26]/45 backdrop-blur-sm">
+    <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
+      <div class="px-6 py-4 border-b border-[#1B524A]/10 flex items-center justify-between">
+        <div>
+          <h2 class="text-base font-bold text-[#1B524A]">我的兴趣画像与实时权重</h2>
+          <p class="text-xs text-[#5C706C] mt-0.5">修改初始标签会保留全部浏览、收藏与评分历史</p>
+        </div>
+        <button id="btnCloseProfileModal" type="button" class="w-8 h-8 rounded-xl bg-[#F4F7F5] hover:bg-[#DCEBE6] flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4 text-[#5C706C]"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-5">
+        <div>
+          <div class="flex items-center justify-between mb-2">
+            <span class="text-xs font-bold text-[#1F2D2B]">初始偏好标签（2～3 个）</span>
+            <span id="profileTagCount" class="text-[11px] font-semibold text-[#D97736]">已选 2 / 3</span>
+          </div>
+          <div id="profileTagGrid" class="grid grid-cols-3 gap-2"></div>
+        </div>
+        <div>
+          <div class="text-xs font-bold text-[#1F2D2B] mb-2">当前 6 维兴趣权重分布</div>
+          <div id="profileWeightDetail" class="space-y-2 bg-[#F4F7F5] rounded-2xl p-3.5"></div>
+        </div>
+        <div class="flex items-center justify-between gap-3 pt-2">
+          <button id="btnLogout" type="button" class="px-4 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
+            退出登录
+          </button>
+          <button id="btnSaveProfile" type="button" class="px-5 py-2 rounded-xl bg-[#1B524A] hover:bg-[#143F39] text-white text-xs font-semibold shadow-sm transition">
+            保存偏好并重算推荐
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 后端接口对接说明弹窗 -->
+  <div id="apiModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#102A26]/45 backdrop-blur-sm">
+    <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
+      <div class="px-6 py-4 border-b border-[#1B524A]/10 flex items-center justify-between">
+        <h2 class="text-base font-bold text-[#1B524A]">后端接口契约对接状态（v3）</h2>
+        <button id="btnCloseApiModal" type="button" class="w-8 h-8 rounded-xl bg-[#F4F7F5] hover:bg-[#DCEBE6] flex items-center justify-center">
+          <i data-lucide="x" class="w-4 h-4 text-[#5C706C]"></i>
+        </button>
+      </div>
+      <div class="p-6 space-y-3 text-xs text-[#1F2D2B]">
+        <div class="rounded-2xl bg-[#EEF5F2] p-3.5 text-[#1B524A] leading-relaxed">
+          当前预览运行在<strong>内置本地联调模式</strong>（严格复刻《后端任务单 v3》与 <code>recommender.py</code> 权重公式）。对接组内真实后端时，只需在代码中实现 <code>RemoteAdapter</code> 并填入你们的服务器地址即可无缝切换。
+        </div>
+        <div class="space-y-1.5 font-mono text-[11px] bg-[#F8FAF9] border border-[#1B524A]/10 rounded-2xl p-3.5">
+          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/auth/register &nbsp;(username, password, prefer_tags)</div>
+          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/auth/login</div>
+          <div><span class="text-[#D97736] font-bold">GET/PUT</span> /api/user/profile &nbsp;(prefer_tags, weights)</div>
+          <div><span class="text-[#1B524A] font-bold">GET</span> /api/spots/&lt;spot_id&gt; &nbsp;(is_favorite, user_rating)</div>
+          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/behavior &nbsp;(view / fav / unfav / rate)</div>
+          <div><span class="text-[#1B524A] font-bold">GET</span> /api/recommend/&lt;user_id&gt; &nbsp;(province, city, max_price, limit)</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 全局 Toast 轻提示 -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // =========================================================================
+    // 1. 标准常量与全国 34 省级行政区映射（完整包含台湾省与港澳）
+    // =========================================================================
+    const STANDARD_TAGS = [
+      "自然风光", "历史古迹", "博物展览",
+      "亲子游乐", "休闲度假", "城市观光"
+    ];
+
+    const HISTORY_SIZE = 15;
+    const FAVORITE_BONUS = 2;
+    const RATING_FACTOR = 0.5;
+
+    // 全国 34 个省级行政区标准映射（含 jsDelivr ECharts 正版省市 GeoJSON 拼音名与 DataV adcode，完整包含台湾省与港澳）
+    const PROVINCE_META = [
+      { short: "北京", full: "北京市", pinyin: "beijing", adcode: "110000" },
+      { short: "天津", full: "天津市", pinyin: "tianjin", adcode: "120000" },
+      { short: "河北", full: "河北省", pinyin: "hebei", adcode: "130000" },
+      { short: "山西", full: "山西省", pinyin: "shanxi", adcode: "140000" },
+      { short: "内蒙古", full: "内蒙古自治区", pinyin: "neimenggu", adcode: "150000" },
+      { short: "辽宁", full: "辽宁省", pinyin: "liaoning", adcode: "210000" },
+      { short: "吉林", full: "吉林省", pinyin: "jilin", adcode: "220000" },
+      { short: "黑龙江", full: "黑龙江省", pinyin: "heilongjiang", adcode: "230000" },
+      { short: "上海", full: "上海市", pinyin: "shanghai", adcode: "310000" },
+      { short: "江苏", full: "江苏省", pinyin: "jiangsu", adcode: "320000" },
+      { short: "浙江", full: "浙江省", pinyin: "zhejiang", adcode: "330000" },
+      { short: "安徽", full: "安徽省", pinyin: "anhui", adcode: "340000" },
+      { short: "福建", full: "福建省", pinyin: "fujian", adcode: "350000" },
+      { short: "江西", full: "江西省", pinyin: "jiangxi", adcode: "360000" },
+      { short: "山东", full: "山东省", pinyin: "shandong", adcode: "370000" },
+      { short: "河南", full: "河南省", pinyin: "henan", adcode: "410000" },
+      { short: "湖北", full: "湖北省", pinyin: "hubei", adcode: "420000" },
+      { short: "湖南", full: "湖南省", pinyin: "hunan", adcode: "430000" },
+      { short: "广东", full: "广东省", pinyin: "guangdong", adcode: "440000" },
+      { short: "广西", full: "广西壮族自治区", pinyin: "guangxi", adcode: "450000" },
+      { short: "海南", full: "海南省", pinyin: "hainan", adcode: "460000" },
+      { short: "重庆", full: "重庆市", pinyin: "chongqing", adcode: "500000" },
+      { short: "四川", full: "四川省", pinyin: "sichuan", adcode: "510000" },
+      { short: "贵州", full: "贵州省", pinyin: "guizhou", adcode: "520000" },
+      { short: "云南", full: "云南省", pinyin: "yunnan", adcode: "530000" },
+      { short: "西藏", full: "西藏自治区", pinyin: "xizang", adcode: "540000" },
+      { short: "陕西", full: "陕西省", pinyin: "shanxi1", adcode: "610000" },
+      { short: "甘肃", full: "甘肃省", pinyin: "gansu", adcode: "620000" },
+      { short: "青海", full: "青海省", pinyin: "qinghai", adcode: "630000" },
+      { short: "宁夏", full: "宁夏回族自治区", pinyin: "ningxia", adcode: "640000" },
+      { short: "新疆", full: "新疆维吾尔自治区", pinyin: "xinjiang", adcode: "650000" },
+      { short: "台湾", full: "台湾省", pinyin: "taiwan", adcode: "710000" },
+      { short: "香港", full: "香港特别行政区", pinyin: "xianggang", adcode: "810000" },
+      { short: "澳门", full: "澳门特别行政区", pinyin: "aomen", adcode: "820000" }
+    ];
+
+    const TAIWAN_CITY_POINTS = [
+      { name: "台北市", short: "台北", lng: 121.5654, lat: 25.0330 },
+      { name: "南投县", short: "南投", lng: 120.9718, lat: 23.8609 },
+      { name: "花莲县", short: "花莲", lng: 121.6015, lat: 23.9872 },
+      { name: "高雄市", short: "高雄", lng: 120.3014, lat: 22.6273 },
+      { name: "台南市", short: "台南", lng: 120.2270, lat: 22.9997 }
+    ];
+
+    function normalizeProvince(name) {
+      if (!name) return "";
+      const hit = PROVINCE_META.find(p => name === p.short || name === p.full || name.startsWith(p.short));
+      return hit ? hit.short : name.replace(/(省|市|自治区|壮族自治区|回族自治区|维吾尔自治区|特别行政区)$/g, "");
+    }
+
+    function getProvinceMeta(name) {
+      const short = normalizeProvince(name);
+      return PROVINCE_META.find(p => p.short === short) || null;
+    }
+
+    function normalizeCity(name) {
+      if (!name) return "";
+      return name.replace(/(市|自治州|地区|盟|县|区)$/g, "");
+    }
+
+    // =========================================================================
+    // 2. 全国 34 省景点库（完整保留 samples/spots.csv 101~112 + 全国各省与台湾）
+    // =========================================================================
+    const SPOTS_DB = [
+      { spot_id: 101, spot_name: "青溪森林公园", province: "浙江", city: "杭州", tags: ["自然风光", "休闲度假"], price: 50, rating: 4.6, intro: "林海幽深、溪涧蜿蜒，适合周末徒步吸氧与轻度假。" },
+      { spot_id: 102, spot_name: "云峰观景台", province: "浙江", city: "杭州", tags: ["自然风光"], price: 80, rating: 4.9, intro: "登高远眺层峦叠翠与清晨云海，视野开阔。" },
+      { spot_id: 103, spot_name: "白鹭湿地", province: "浙江", city: "杭州", tags: ["自然风光"], price: 0, rating: 4.5, intro: "免费生态湿地栈道，水鸟栖息，四季风光各异。" },
+      { spot_id: 104, spot_name: "松湖度假区", province: "江苏", city: "南京", tags: ["自然风光", "休闲度假"], price: 150, rating: 4.8, intro: "临湖温泉与森林木屋环绕，慢节奏康养度假胜地。" },
+      { spot_id: 105, spot_name: "星湖步道", province: "江苏", city: "南京", tags: ["自然风光", "城市观光"], price: null, rating: 4.7, intro: "串联湖岸与城市天际线的滨水观光绿道。" },
+      { spot_id: 106, spot_name: "竹林营地", province: "江苏", city: "南京", tags: ["休闲度假", "亲子游乐"], price: 30, rating: null, intro: "翠竹环抱的轻量露营草坪，适合家庭亲子野餐。" },
+      { spot_id: 107, spot_name: "古城遗址馆", province: "江苏", city: "南京", tags: ["历史古迹", "博物展览"], price: 20, rating: 4.7, intro: "集中展示六朝城垣遗址与珍贵出土文物。" },
+      { spot_id: 108, spot_name: "南桥老街", province: "浙江", city: "杭州", tags: ["历史古迹", "城市观光"], price: 0, rating: 4.5, intro: "青石板巷与江南骑楼相映，夜间灯火极具烟火气。" },
+      { spot_id: 109, spot_name: "青瓷展馆", province: "浙江", city: "杭州", tags: ["博物展览"], price: 50, rating: 4.5, intro: "系统呈现越窑与龙泉青瓷千年烧制工艺与传世器物。" },
+      { spot_id: 110, spot_name: "山城古堡", province: "江苏", city: "南京", tags: ["历史古迹"], price: 60, rating: 4.9, intro: "依山势修筑的明清石砌古堡，城墙保存完好。" },
+      { spot_id: 111, spot_name: "星空科学馆", province: "江苏", city: "南京", tags: ["博物展览", "亲子游乐"], price: 120, rating: 4.6, intro: "沉浸式球幕影院与互动天文展区，寓教于乐。" },
+      { spot_id: 112, spot_name: "彩虹乐园", province: "浙江", city: "杭州", tags: ["亲子游乐"], price: 160, rating: 4.8, intro: "大型主题游乐设备与亲子演艺巡游，欢乐满分。" },
+
+      { spot_id: 113, spot_name: "西湖风景名胜区", province: "浙江", city: "杭州", tags: ["自然风光", "历史古迹"], price: 0, rating: 4.9, intro: "淡妆浓抹总相宜的世界文化遗产湖光山色。" },
+      { spot_id: 114, spot_name: "天一阁博物院", province: "浙江", city: "宁波", tags: ["历史古迹", "博物展览"], price: 30, rating: 4.7, intro: "亚洲现存最古老的私家藏书楼，园林清幽典雅。" },
+      { spot_id: 115, spot_name: "东钱湖度假区", province: "浙江", city: "宁波", tags: ["休闲度假", "自然风光"], price: 0, rating: 4.6, intro: "环湖骑行与湖畔咖啡馆聚集的江南休闲胜地。" },
+      { spot_id: 116, spot_name: "雁荡山风景区", province: "浙江", city: "温州", tags: ["自然风光"], price: 120, rating: 4.8, intro: "海上名山、寰中绝胜，以奇峰怪石与瀑布著称。" },
+      { spot_id: 117, spot_name: "乌镇西栅", province: "浙江", city: "嘉兴", tags: ["历史古迹", "休闲度假"], price: 150, rating: 4.8, intro: "小桥流水人家的江南水乡古镇，夜景尤为迷人。" },
+      { spot_id: 118, spot_name: "鲁迅故里景区", province: "浙江", city: "绍兴", tags: ["历史古迹", "博物展览"], price: 0, rating: 4.7, intro: "百草园与三味书屋原址，感受越地文脉与乌篷船。" },
+
+      { spot_id: 119, spot_name: "拙政园", province: "江苏", city: "苏州", tags: ["历史古迹", "自然风光"], price: 80, rating: 4.9, intro: "中国四大名园之首，一步一景尽显江南造园艺术。" },
+      { spot_id: 120, spot_name: "苏州博物馆", province: "江苏", city: "苏州", tags: ["博物展览", "城市观光"], price: 0, rating: 4.9, intro: "粉墙黛瓦几何光影建筑，馆藏吴地历史珍宝。" },
+      { spot_id: 121, spot_name: "瘦西湖", province: "江苏", city: "扬州", tags: ["自然风光", "历史古迹"], price: 100, rating: 4.8, intro: "烟花三月下扬州，五亭桥与白塔倒映碧波。" },
+      { spot_id: 122, spot_name: "拈花湾禅意小镇", province: "江苏", city: "无锡", tags: ["休闲度假", "城市观光"], price: 140, rating: 4.7, intro: "太湖之滨唐风建筑群与夜间水幕灯光秀。" },
+
+      { spot_id: 123, spot_name: "台北故宫博物院", province: "台湾", city: "台北", tags: ["博物展览", "历史古迹"], price: 78, rating: 4.9, intro: "典藏中华历代青铜器、玉器、书画与瓷器珍品。" },
+      { spot_id: 124, spot_name: "台北101观景台", province: "台湾", city: "台北", tags: ["城市观光"], price: 135, rating: 4.7, intro: "俯瞰台北盆地日落与璀璨都市夜景的地标建筑。" },
+      { spot_id: 125, spot_name: "日月潭风景区", province: "台湾", city: "南投", tags: ["自然风光", "休闲度假"], price: 0, rating: 4.9, intro: "环湖单车道风景如画，湖山相映、四季皆宜。" },
+      { spot_id: 126, spot_name: "太鲁阁峡谷", province: "台湾", city: "花莲", tags: ["自然风光"], price: 0, rating: 4.8, intro: "大理石峭壁与碧绿立雾溪构成的壮丽峡谷奇观。" },
+      { spot_id: 127, spot_name: "七星潭海湾", province: "台湾", city: "花莲", tags: ["自然风光", "休闲度假"], price: 0, rating: 4.8, intro: "月牙形砾石海滩，太平洋碧浪与清水断崖遥相呼应。" },
+      { spot_id: 128, spot_name: "驳二艺术特区", province: "台湾", city: "高雄", tags: ["博物展览", "城市观光"], price: 0, rating: 4.7, intro: "港口老仓库改造的文创艺术街区，适合亲子漫步。" },
+      { spot_id: 129, spot_name: "赤嵌楼与安平古堡", province: "台湾", city: "台南", tags: ["历史古迹"], price: 16, rating: 4.6, intro: "见证台湾数百年历史变迁的古建筑群与府城老街。" },
+
+      { spot_id: 130, spot_name: "故宫博物院", province: "北京", city: "北京", tags: ["历史古迹", "博物展览"], price: 60, rating: 4.9, intro: "明清皇家宫殿建筑群，世界现存最大木质古建筑群。" },
+      { spot_id: 131, spot_name: "北京环球度假区", province: "北京", city: "北京", tags: ["亲子游乐", "休闲度假"], price: 418, rating: 4.8, intro: "七大主题园区沉浸式电影游乐体验。" },
+      { spot_id: 132, spot_name: "颐和园", province: "北京", city: "北京", tags: ["历史古迹", "自然风光"], price: 30, rating: 4.9, intro: "昆明湖与万寿山相映的皇家园林典范。" },
+      { spot_id: 133, spot_name: "外滩万国建筑博览群", province: "上海", city: "上海", tags: ["城市观光", "历史古迹"], price: 0, rating: 4.9, intro: "黄浦江畔百年历史建筑与陆家嘴现代天际线同框。" },
+      { spot_id: 134, spot_name: "上海迪士尼度假区", province: "上海", city: "上海", tags: ["亲子游乐", "休闲度假"], price: 475, rating: 4.8, intro: "奇幻童话城堡与烟花盛典，家庭出游热门地。" },
+      { spot_id: 135, spot_name: "上海博物馆东馆", province: "上海", city: "上海", tags: ["博物展览"], price: 0, rating: 4.9, intro: "中国古代艺术通史陈列，免费预约畅游。" },
+      { spot_id: 136, spot_name: "五大道文化旅游区", province: "天津", city: "天津", tags: ["历史古迹", "城市观光"], price: 0, rating: 4.7, intro: "近代小洋楼历史街区，漫步感受津门风情。" },
+      { spot_id: 137, spot_name: "天津海昌极地海洋公园", province: "天津", city: "天津", tags: ["亲子游乐"], price: 210, rating: 4.6, intro: "极地动物互动与海底隧道科普体验。" },
+      { spot_id: 138, spot_name: "洪崖洞民俗风貌区", province: "重庆", city: "重庆", tags: ["城市观光", "历史古迹"], price: 0, rating: 4.7, intro: "依山临江的巴渝吊脚楼建筑群，山城夜景地标。" },
+      { spot_id: 139, spot_name: "武隆天生三桥", province: "重庆", city: "重庆", tags: ["自然风光"], price: 125, rating: 4.8, intro: "世界自然遗产喀斯特天生石桥奇观。" },
+
+      { spot_id: 140, spot_name: "成都大熊猫繁育研究基地", province: "四川", city: "成都", tags: ["亲子游乐", "自然风光"], price: 55, rating: 4.9, intro: "近距离观察国宝大熊猫的竹林生态园区。" },
+      { spot_id: 141, spot_name: "三星堆博物馆", province: "四川", city: "德阳", tags: ["博物展览", "历史古迹"], price: 72, rating: 4.9, intro: "探秘古蜀文明青铜神树与黄金面具。" },
+      { spot_id: 142, spot_name: "九寨沟风景区", province: "四川", city: "阿坝", tags: ["自然风光"], price: 190, rating: 4.9, intro: "翠海、叠瀑、彩林与雪峰交织的童话水景。" },
+      { spot_id: 143, spot_name: "洱海生态廊道", province: "云南", city: "大理", tags: ["自然风光", "休闲度假"], price: 0, rating: 4.9, intro: "苍山雪映洱海月，环湖慢骑绝佳去处。" },
+      { spot_id: 144, spot_name: "丽江古城", province: "云南", city: "丽江", tags: ["历史古迹", "休闲度假"], price: 0, rating: 4.7, intro: "纳西族木构古街与玉龙雪山遥相守望。" },
+      { spot_id: 145, spot_name: "石林风景区", province: "云南", city: "昆明", tags: ["自然风光"], price: 130, rating: 4.6, intro: "喀斯特剑状石峰林立的世界地质公园。" },
+      { spot_id: 146, spot_name: "秦始皇帝陵博物院", province: "陕西", city: "西安", tags: ["历史古迹", "博物展览"], price: 120, rating: 4.9, intro: "震撼世界的兵马俑军阵，中华文明瑰宝。" },
+      { spot_id: 147, spot_name: "大唐不夜城", province: "陕西", city: "西安", tags: ["城市观光", "历史古迹"], price: 0, rating: 4.8, intro: "盛唐主题沉浸式步行街，夜游演出丰富。" },
+      { spot_id: 148, spot_name: "张家界国家森林公园", province: "湖南", city: "张家界", tags: ["自然风光"], price: 227, rating: 4.9, intro: "三千奇峰拔地而起，石英砂岩峰林地貌奇观。" },
+      { spot_id: 149, spot_name: "橘子洲头与岳麓山", province: "湖南", city: "长沙", tags: ["自然风光", "城市观光"], price: 0, rating: 4.8, intro: "湘江洲岛与千年学府岳麓书院相映成趣。" },
+      { spot_id: 150, spot_name: "黄鹤楼公园", province: "湖北", city: "武汉", tags: ["历史古迹", "城市观光"], price: 70, rating: 4.7, intro: "江南三大名楼之一，登楼俯瞰长江大桥全景。" },
+      { spot_id: 151, spot_name: "湖北省博物馆", province: "湖北", city: "武汉", tags: ["博物展览"], price: 0, rating: 4.9, intro: "曾侯乙编钟与越王勾践剑等镇馆之宝齐聚。" },
+
+      { spot_id: 152, spot_name: "广州长隆野生动物世界", province: "广东", city: "广州", tags: ["亲子游乐"], price: 300, rating: 4.9, intro: "乘小火车穿越五大洲动物种群，亲子必打卡。" },
+      { spot_id: 153, spot_name: "深圳欢乐港湾", province: "广东", city: "深圳", tags: ["城市观光", "亲子游乐"], price: 0, rating: 4.7, intro: "滨海摩天轮与现代化都市海湾风情。" },
+      { spot_id: 154, spot_name: "桂林漓江阳朔画廊", province: "广西", city: "桂林", tags: ["自然风光", "休闲度假"], price: 80, rating: 4.9, intro: "舟行碧波上、人在画中游的喀斯特山水名片。" },
+      { spot_id: 155, spot_name: "北海银滩", province: "广西", city: "北海", tags: ["自然风光", "休闲度假"], price: 0, rating: 4.6, intro: "细白石英沙滩与绝美日落海滨。" },
+      { spot_id: 156, spot_name: "亚龙湾热带天堂森林公园", province: "海南", city: "三亚", tags: ["自然风光", "休闲度假"], price: 158, rating: 4.8, intro: "热带雨林栈道俯瞰月牙形碧海银沙。" },
+      { spot_id: 157, spot_name: "鼓浪屿风景名胜区", province: "福建", city: "厦门", tags: ["历史古迹", "休闲度假"], price: 35, rating: 4.8, intro: "海上花园琴岛，百年红砖洋楼与礁石海风。" },
+      { spot_id: 158, spot_name: "武夷山九曲溪", province: "福建", city: "南平", tags: ["自然风光", "历史古迹"], price: 140, rating: 4.8, intro: "丹霞碧水竹筏漂流，品岩茶赏朱子理学遗风。" },
+
+      { spot_id: 159, spot_name: "泰山风景区", province: "山东", city: "泰安", tags: ["自然风光", "历史古迹"], price: 115, rating: 4.9, intro: "五岳之首，登玉皇顶观日出云海。" },
+      { spot_id: 160, spot_name: "崂山与八大关", province: "山东", city: "青岛", tags: ["自然风光", "城市观光"], price: 0, rating: 4.8, intro: "红瓦绿树碧海蓝天，山海相连的浪漫滨海。" },
+      { spot_id: 161, spot_name: "黄山风景区", province: "安徽", city: "黄山", tags: ["自然风光"], price: 190, rating: 4.9, intro: "奇松怪石云海温泉四绝闻名天下。" },
+      { spot_id: 162, spot_name: "宏村古村落", province: "安徽", city: "黄山", tags: ["历史古迹", "休闲度假"], price: 94, rating: 4.8, intro: "水墨徽派建筑倒映南湖画桥。" },
+      { spot_id: 163, spot_name: "庐山风景区", province: "江西", city: "九江", tags: ["自然风光", "休闲度假"], price: 160, rating: 4.7, intro: "匡庐奇秀甲天下，避暑胜地与瀑布群。" },
+      { spot_id: 164, spot_name: "景德镇中国陶瓷博物馆", province: "江西", city: "景德镇", tags: ["博物展览"], price: 0, rating: 4.8, intro: "千年瓷都珍品汇聚，沉浸式感受青花美学。" },
+      { spot_id: 165, spot_name: "龙门石窟", province: "河南", city: "洛阳", tags: ["历史古迹", "博物展览"], price: 90, rating: 4.9, intro: "伊水两岸十万余尊石刻造像，气势恢宏。" },
+      { spot_id: 166, spot_name: "承德避暑山庄", province: "河北", city: "承德", tags: ["历史古迹", "休闲度假"], price: 130, rating: 4.7, intro: "中国现存最大古代帝王宫苑。" },
+      { spot_id: 167, spot_name: "云冈石窟", province: "山西", city: "大同", tags: ["历史古迹", "博物展览"], price: 120, rating: 4.9, intro: "北魏皇家石窟艺术巅峰，雕琢细腻庄严。" },
+      { spot_id: 168, spot_name: "平遥古城", province: "山西", city: "晋中", tags: ["历史古迹"], price: 0, rating: 4.7, intro: "保存最完整的明清晋商古城与票号旧址。" },
+
+      { spot_id: 169, spot_name: "哈尔滨中央大街", province: "黑龙江", city: "哈尔滨", tags: ["亲子游乐", "城市观光"], price: 0, rating: 4.8, intro: "欧陆百年面包石老街与冰雪风情。" },
+      { spot_id: 170, spot_name: "长白山天池", province: "吉林", city: "延边", tags: ["自然风光"], price: 105, rating: 4.9, intro: "高山火山口湖泊，雪岭碧水圣洁壮美。" },
+      { spot_id: 171, spot_name: "沈阳故宫", province: "辽宁", city: "沈阳", tags: ["历史古迹", "博物展览"], price: 50, rating: 4.7, intro: "关外紫禁城，融合满汉蒙建筑风格。" },
+      { spot_id: 172, spot_name: "呼伦贝尔大草原", province: "内蒙古", city: "呼伦贝尔", tags: ["自然风光", "休闲度假"], price: 0, rating: 4.9, intro: "莫日格勒河蜿蜒过碧绿草海，骑马观星圣地。" },
+      { spot_id: 173, spot_name: "黄果树瀑布", province: "贵州", city: "安顺", tags: ["自然风光"], price: 160, rating: 4.8, intro: "亚洲著名大瀑布群，水帘洞穿行震撼体验。" },
+      { spot_id: 174, spot_name: "布达拉宫", province: "西藏", city: "拉萨", tags: ["历史古迹", "博物展览"], price: 200, rating: 4.9, intro: "世界屋脊上的红白宫殿群，雪域文化圣地。" },
+      { spot_id: 175, spot_name: "莫高窟", province: "甘肃", city: "酒泉", tags: ["历史古迹", "博物展览"], price: 238, rating: 4.9, intro: "丝路明珠敦煌壁画与彩塑千年艺术宝库。" },
+      { spot_id: 176, spot_name: "青海湖二郎剑", province: "青海", city: "海南", tags: ["自然风光"], price: 90, rating: 4.8, intro: "高原蔚蓝内陆湖与油菜花海交相辉映。" },
+      { spot_id: 177, spot_name: "沙坡头旅游区", province: "宁夏", city: "中卫", tags: ["自然风光", "休闲度假"], price: 80, rating: 4.8, intro: "大漠孤烟与黄河落日同框，滑沙露营体验丰富。" },
+      { spot_id: 178, spot_name: "喀纳斯湖风景区", province: "新疆", city: "阿勒泰", tags: ["自然风光"], price: 160, rating: 4.9, intro: "雪山针叶林环抱的变色湖泊，秋日油画仙境。" },
+      { spot_id: 179, spot_name: "赛里木湖", province: "新疆", city: "博尔塔拉", tags: ["自然风光", "休闲度假"], price: 70, rating: 4.9, intro: "高原湛蓝湖泊，环湖自驾蓝冰与花海。" },
+      { spot_id: 180, spot_name: "维多利亚港与太平山顶", province: "香港", city: "香港", tags: ["城市观光"], price: 0, rating: 4.9, intro: "世界级海港天际线与百年山顶缆车体验。" },
+      { spot_id: 181, spot_name: "大三巴牌坊与历史城区", province: "澳门", city: "澳门", tags: ["历史古迹", "城市观光"], price: 0, rating: 4.8, intro: "中西交融的世界遗产建筑群与葡式风情街巷。" }
+    ];
+
+    // =========================================================================
+    // 3. 100% 对齐 recommender.py 的推荐算分引擎 + 本地联调状态
+    // =========================================================================
+    function validTags(spot) {
+      const seen = new Set();
+      const out = [];
+      for (const t of (spot.tags || [])) {
+        if (STANDARD_TAGS.includes(t) && !seen.has(t)) {
+          seen.add(t);
+          out.push(t);
+        }
+      }
+      return out.length >= 1 && out.length <= 2 ? out : [];
+    }
+
+    function computeInterestWeights(preferTags, recentViews, feedbackList) {
+      const selected = new Set(preferTags);
+      const weights = {};
+      STANDARD_TAGS.forEach(t => {
+        weights[t] = selected.has(t) ? 2 : 1;
+      });
+
+      const seenViews = new Set();
+      for (const item of recentViews) {
+        const tags = validTags(item);
+        if (!tags.length || seenViews.has(item.spot_id)) continue;
+        seenViews.add(item.spot_id);
+        for (const t of tags) {
+          weights[t] += 1 / tags.length;
+        }
+        if (seenViews.size === HISTORY_SIZE) break;
+      }
+
+      for (const fb of feedbackList) {
+        const tags = validTags(fb);
+        if (!tags.length) continue;
+        const bonus = (fb.is_favorite ? FAVORITE_BONUS : 0) + (fb.user_rating || 0) * RATING_FACTOR;
+        for (const t of tags) {
+          weights[t] += bonus / tags.length;
+        }
+      }
+
+      for (const t of STANDARD_TAGS) {
+        weights[t] = Math.round(weights[t] * 1000) / 1000;
+      }
+      return weights;
+    }
+
+    function runRecommendEngine(preferTags, recentViews, spots, limit = 10, feedbackList = []) {
+      const weights = computeInterestWeights(preferTags, recentViews, feedbackList);
+      const peak = Math.max(...Object.values(weights), 1);
+      const items = [];
+      for (const spot of spots) {
+        const tags = validTags(spot);
+        if (!tags.length) continue;
+        const avg = tags.reduce((acc, t) => acc + weights[t], 0) / tags.length;
+        const interest = Math.round((80 * avg / peak) * 10) / 10;
+        const ratingScore = Math.round((4 * (spot.rating || 0)) * 10) / 10;
+        const predScore = Math.round((interest + ratingScore) * 10) / 10;
+        const reasonParts = tags.map(t => `${t}权重 ${Number(weights[t].toFixed(2))}`);
+        items.push({
+          ...spot,
+          tags,
+          pred_score: predScore,
+          score_detail: { interest, rating: ratingScore },
+          rec_reason: `${reasonParts.join("、")}｜兴趣 ${interest} 分，口碑 ${ratingScore} 分`
+        });
+      }
+      items.sort((a, b) => {
+        if (b.pred_score !== a.pred_score) return b.pred_score - a.pred_score;
+        const aNull = a.rating === null || a.rating === undefined ? 1 : 0;
+        const bNull = b.rating === null || b.rating === undefined ? 1 : 0;
+        if (aNull !== bNull) return aNull - bNull;
+        if ((b.rating || 0) !== (a.rating || 0)) return (b.rating || 0) - (a.rating || 0);
+        return a.spot_id - b.spot_id;
+      });
+      return {
+        weights,
+        items: items.slice(0, limit).map((it, idx) => ({ ...it, rank_no: idx + 1 }))
+      };
+    }
+
+    const MOCK_STORE = {
+      nextUserId: 3,
+      users: {
+        demo1: { user_id: 1, username: "demo1", password: "123456", prefer_tags: ["自然风光", "休闲度假"] },
+        demo2: { user_id: 2, username: "demo2", password: "123456", prefer_tags: ["历史古迹", "博物展览"] }
+      },
+      userHistory: {
+        1: { recentViews: [], feedbackMap: {} },
+        2: { recentViews: [], feedbackMap: {} }
+      }
+    };
+
+    function getUserHistory(userId) {
+      if (!MOCK_STORE.userHistory[userId]) {
+        MOCK_STORE.userHistory[userId] = { recentViews: [], feedbackMap: {} };
+      }
+      return MOCK_STORE.userHistory[userId];
+    }
+
+    function buildUserRecentViews(userId) {
+      return getUserHistory(userId).recentViews
+        .map(id => SPOTS_DB.find(s => s.spot_id === id))
+        .filter(Boolean)
+        .map(s => ({ spot_id: s.spot_id, tags: s.tags }));
+    }
+
+    function buildUserFeedback(userId) {
+      const hist = getUserHistory(userId);
+      const list = [];
+      for (const [sidStr, state] of Object.entries(hist.feedbackMap)) {
+        if (!state.is_favorite && state.user_rating === null) continue;
+        const spot = SPOTS_DB.find(s => s.spot_id === Number(sidStr));
+        if (!spot) continue;
+        list.push({
+          spot_id: spot.spot_id,
+          tags: spot.tags,
+          is_favorite: Boolean(state.is_favorite),
+          user_rating: state.user_rating
+        });
+      }
+      return list;
+    }
+
+    // =========================================================================
+    // 4. 统一 API 客户端层（严格对齐后端 6 大接口规范）
+    // =========================================================================
+    const ApiClient = {
+      async register(username, password, prefer_tags) {
+        const cleanName = username.trim();
+        if (!cleanName || !password || password.length < 4) {
+          return { code: 400, msg: "请填写用户名与至少 4 位密码" };
+        }
+        if (MOCK_STORE.users[cleanName]) {
+          return { code: 400, msg: "该用户名已存在，请直接登录或更换用户名" };
+        }
+        const uniqueTags = [...new Set(prefer_tags)].filter(t => STANDARD_TAGS.includes(t));
+        if (uniqueTags.length < 2 || uniqueTags.length > 3) {
+          return { code: 400, msg: "请选择 2～3 个不同的标准兴趣标签" };
+        }
+        const user_id = MOCK_STORE.nextUserId++;
+        const user = { user_id, username: cleanName, password, prefer_tags: uniqueTags };
+        MOCK_STORE.users[cleanName] = user;
+        MOCK_STORE.userHistory[user_id] = { recentViews: [], feedbackMap: {} };
+        return { code: 200, msg: "success", data: { user_id, username: cleanName, prefer_tags: uniqueTags } };
+      },
+
+      async login(username, password) {
+        const user = MOCK_STORE.users[username.trim()];
+        if (!user || user.password !== password) {
+          return { code: 401, msg: "用户名或密码不正确（演示账号 demo1 / demo2 密码均为 123456）" };
+        }
+        return {
+          code: 200,
+          msg: "success",
+          data: { user_id: user.user_id, username: user.username, prefer_tags: [...user.prefer_tags] }
+        };
+      },
+
+      async getProfile(user) {
+        if (!user) return { code: 401, msg: "未登录" };
+        const stored = Object.values(MOCK_STORE.users).find(u => u.user_id === user.user_id);
+        const weights = computeInterestWeights(
+          stored.prefer_tags,
+          buildUserRecentViews(user.user_id),
+          buildUserFeedback(user.user_id)
+        );
+        return {
+          code: 200,
+          msg: "success",
+          data: { user_id: stored.user_id, username: stored.username, prefer_tags: [...stored.prefer_tags], weights }
+        };
+      },
+
+      async updateProfile(user, prefer_tags) {
+        if (!user) return { code: 401, msg: "未登录" };
+        const uniqueTags = [...new Set(prefer_tags)].filter(t => STANDARD_TAGS.includes(t));
+        if (uniqueTags.length < 2 || uniqueTags.length > 3) {
+          return { code: 400, msg: "请选择 2～3 个不同的标准兴趣标签" };
+        }
+        const stored = Object.values(MOCK_STORE.users).find(u => u.user_id === user.user_id);
+        stored.prefer_tags = uniqueTags;
+        return this.getProfile(user);
+      },
+
+      async getSpotDetail(user, spotId) {
+        const spot = SPOTS_DB.find(s => s.spot_id === spotId);
+        if (!spot) return { code: 404, msg: "景点不存在" };
+        let is_favorite = false;
+        let user_rating = null;
+        if (user) {
+          const fb = getUserHistory(user.user_id).feedbackMap[spotId];
+          if (fb) {
+            is_favorite = Boolean(fb.is_favorite);
+            user_rating = fb.user_rating;
+          }
+        }
+        return { code: 200, msg: "success", data: { ...spot, is_favorite, user_rating } };
+      },
+
+      async postBehavior(user, payload) {
+        if (!user) return { code: 401, msg: "请先登录" };
+        const { behavior_type, spot_id, rating } = payload;
+        const spot = SPOTS_DB.find(s => s.spot_id === spot_id);
+        if (!spot) return { code: 404, msg: "景点不存在" };
+
+        const hist = getUserHistory(user.user_id);
+        if (!hist.feedbackMap[spot_id]) {
+          hist.feedbackMap[spot_id] = { is_favorite: false, user_rating: null };
+        }
+
+        if (behavior_type === "view") {
+          hist.recentViews = [spot_id, ...hist.recentViews.filter(id => id !== spot_id)].slice(0, HISTORY_SIZE);
+        } else if (behavior_type === "fav") {
+          hist.feedbackMap[spot_id].is_favorite = true;
+        } else if (behavior_type === "unfav") {
+          hist.feedbackMap[spot_id].is_favorite = false;
+        } else if (behavior_type === "rate") {
+          if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+            return { code: 400, msg: "个人评分必须为 1～5 的整数" };
+          }
+          hist.feedbackMap[spot_id].user_rating = rating;
+        } else {
+          return { code: 400, msg: "未知行为类型" };
+        }
+
+        return {
+          code: 200,
+          msg: "success",
+          data: {
+            spot_id,
+            is_favorite: hist.feedbackMap[spot_id].is_favorite,
+            user_rating: hist.feedbackMap[spot_id].user_rating
+          }
+        };
+      },
+
+      async getRecommend(user, { province = "", city = "", max_price = "", limit = 10 } = {}) {
+        let candidates = SPOTS_DB.slice();
+        if (province) {
+          const normProv = normalizeProvince(province);
+          candidates = candidates.filter(s => normalizeProvince(s.province) === normProv);
+        }
+        if (city) {
+          const normCity = normalizeCity(city);
+          candidates = candidates.filter(s => normalizeCity(s.city) === normCity);
+        }
+        if (max_price !== "" && max_price !== null && max_price !== undefined) {
+          const maxNum = Number(max_price);
+          candidates = candidates.filter(s => s.price !== null && s.price !== undefined && s.price <= maxNum);
+        }
+
+        const preferTags = user ? user.prefer_tags : ["自然风光", "历史古迹"];
+        const recentViews = user ? buildUserRecentViews(user.user_id) : [];
+        const feedbackList = user ? buildUserFeedback(user.user_id) : [];
+        const result = runRecommendEngine(preferTags, recentViews, candidates, limit, feedbackList);
+        return { code: 200, msg: "success", data: result };
+      }
+    };
+
+    // =========================================================================
+    // 5. 全局状态
+    // =========================================================================
+    const APP_STATE = {
+      user: null,
+      weights: { "自然风光": 1, "历史古迹": 1, "博物展览": 1, "亲子游乐": 1, "休闲度假": 1, "城市观光": 1 },
+      level: "china",
+      currentProvince: null,
+      selectedCity: null,
+      maxPrice: "",
+      pendingAction: null,
+      geoCache: {},
+      isFallbackMode: false,
+      activeDetailSpotId: null,
+      regSelectedTags: ["自然风光", "休闲度假"],
+      profileSelectedTags: []
+    };
+
+    // =========================================================================
+    // 6. 工具函数
+    // =========================================================================
+    function showToast(message, type = "info") {
+      const container = document.getElementById("toastContainer");
+      const el = document.createElement("div");
+      const colorMap = {
+        success: "bg-[#1B524A] text-white border-[#2C7A6E]",
+        warn: "bg-[#D97736] text-white border-[#B85E22]",
+        info: "bg-white text-[#1F2D2B] border-[#1B524A]/20"
+      };
+      el.className = `pointer-events-auto px-4 py-2.5 rounded-xl border shadow-lg text-xs font-medium flex items-center gap-2 transition-all duration-300 translate-y-2 opacity-0 ${colorMap[type] || colorMap.info}`;
+      el.textContent = message;
+      container.appendChild(el);
+      requestAnimationFrame(() => el.classList.remove("translate-y-2", "opacity-0"));
+      setTimeout(() => {
+        el.classList.add("opacity-0", "translate-y-2");
+        setTimeout(() => el.remove(), 260);
+      }, 2600);
+    }
+
+    function requireLogin(reasonText, callbackAfterLogin) {
+      if (APP_STATE.user) {
+        if (callbackAfterLogin) callbackAfterLogin();
+        return true;
+      }
+      APP_STATE.pendingAction = callbackAfterLogin || null;
+      openAuthModal(reasonText || "请先登录账号，以开启省市地图下钻与个性化推荐功能。");
+      return false;
+    }
+
+    function formatPrice(price) {
+      if (price === 0) return "免费";
+      if (price === null || price === undefined) return "票价待查";
+      return `¥${price}`;
+    }
+
+    function scoreToColor(score) {
+      if (score >= 95) return "#3B8F7E";
+      if (score >= 90) return "#5CA999";
+      if (score >= 84) return "#8BC4B6";
+      if (score >= 78) return "#BBDCD2";
+      return "#DCEBE6";
+    }
+
+    // =========================================================================
+    // 7. 兴趣权重与标签渲染
+    // =========================================================================
+    function renderWeightBars(containerId) {
+      const el = document.getElementById(containerId);
+      if (!el) return;
+      const weights = APP_STATE.weights;
+      const maxVal = Math.max(...Object.values(weights), 2);
+      el.innerHTML = STANDARD_TAGS.map(tag => {
+        const val = Number((weights[tag] || 1).toFixed(2));
+        const pct = Math.min(100, Math.round((val / maxVal) * 100));
+        const isPref = APP_STATE.user && APP_STATE.user.prefer_tags.includes(tag);
+        return `
+          <div class="space-y-1">
+            <div class="flex items-center justify-between text-[11px]">
+              <span class="font-medium ${isPref ? "text-[#1B524A] font-bold" : "text-[#5C706C]"}">${tag}${isPref ? " ★" : ""}</span>
+              <span class="font-mono font-semibold text-[#1B524A]">${val}</span>
+            </div>
+            <div class="w-full h-1.5 rounded-full bg-[#DCEBE6]/80 overflow-hidden">
+              <div class="h-full rounded-full transition-all duration-300 ${isPref ? "bg-gradient-to-r from-[#1B524A] to-[#D97736]" : "bg-[#5CA394]"}" style="width: ${pct}%"></div>
+            </div>
+          </div>
+        `;
+      }).join("");
+    }
+
+    async function refreshUserWeightsAndUI() {
+      clearHoverCache();
+      if (APP_STATE.user) {
+        const res = await ApiClient.getProfile(APP_STATE.user);
+        if (res.code === 200) {
+          APP_STATE.weights = res.data.weights;
+          APP_STATE.user.prefer_tags = res.data.prefer_tags;
+        }
+        const hist = getUserHistory(APP_STATE.user.user_id);
+        const favCount = Object.values(hist.feedbackMap).filter(f => f.is_favorite).length;
+        document.getElementById("weightStatusTag").textContent = APP_STATE.user.username;
+        document.getElementById("weightStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#DCEBE6] text-[#1B524A] font-semibold";
+        document.getElementById("historyCountText").textContent = `最近浏览: ${hist.recentViews.length}/15`;
+        document.getElementById("favCountText").textContent = `已收藏: ${favCount}`;
+        document.getElementById("authBtnLabel").textContent = APP_STATE.user.username;
+      } else {
+        APP_STATE.weights = { "自然风光": 1, "历史古迹": 1, "博物展览": 1, "亲子游乐": 1, "休闲度假": 1, "城市观光": 1 };
+        document.getElementById("weightStatusTag").textContent = "未登录";
+        document.getElementById("weightStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium";
+        document.getElementById("historyCountText").textContent = "最近浏览: 0/15";
+        document.getElementById("favCountText").textContent = "已收藏: 0";
+        document.getElementById("authBtnLabel").textContent = "登录 / 注册";
+      }
+      renderWeightBars("weightBarsContainer");
+      renderWeightBars("profileWeightDetail");
+
+      if (APP_STATE.level === "china") {
+        await renderChinaMap(true);
+      } else if (APP_STATE.currentProvince) {
+        await renderProvinceMap(APP_STATE.currentProvince.full, true);
+      }
+
+      if (APP_STATE.selectedCity && APP_STATE.currentProvince) {
+        await renderCityDrawer(APP_STATE.currentProvince.short, APP_STATE.selectedCity);
+      }
+    }
+
+    function renderSelectableTagGrid(containerId, selectedArr, countLabelId) {
+      const container = document.getElementById(containerId);
+      const countEl = document.getElementById(countLabelId);
+      countEl.textContent = `已选 ${selectedArr.length} / 3`;
+      container.innerHTML = STANDARD_TAGS.map(tag => {
+        const active = selectedArr.includes(tag);
+        return `
+          <button type="button" data-tag="${tag}" class="tag-pill px-2.5 py-2 rounded-xl border text-xs font-medium ${active ? "selected" : "bg-white text-[#1F2D2B] border-[#1B524A]/20 hover:border-[#1B524A]"}">
+            ${tag}
+          </button>
+        `;
+      }).join("");
+
+      container.querySelectorAll("button[data-tag]").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const t = btn.getAttribute("data-tag");
+          const idx = selectedArr.indexOf(t);
+          if (idx >= 0) {
+            selectedArr.splice(idx, 1);
+          } else {
+            if (selectedArr.length >= 3) {
+              showToast("初始兴趣标签最多选择 3 个", "warn");
+              return;
+            }
+            selectedArr.push(t);
+          }
+          renderSelectableTagGrid(containerId, selectedArr, countLabelId);
+        });
+      });
+    }
+
+    // =========================================================================
+    // 8. D3.js 矢量中国地图 & 省市两级下钻（含台湾省 + 真实上浮与悬浮窗）
+    // =========================================================================
+    // 解码 Apache ECharts UTF8Encoding 压缩格式 GeoJSON（标准官方算法）
+    function decodeEChartsPolygon(coordinate, encodeOffsets, encodeScale) {
+      const result = [];
+      let prevX = encodeOffsets[0];
+      let prevY = encodeOffsets[1];
+      for (let i = 0; i < coordinate.length; i += 2) {
+        let x = coordinate.charCodeAt(i) - 64;
+        let y = coordinate.charCodeAt(i + 1) - 64;
+        x = (x >> 1) ^ (-(x & 1));
+        y = (y >> 1) ^ (-(y & 1));
+        x += prevX;
+        y += prevY;
+        prevX = x;
+        prevY = y;
+        result.push([x / encodeScale, y / encodeScale]);
+      }
+      return result;
+    }
+
+    function decodeEChartsGeoJson(rawJson) {
+      const json = JSON.parse(JSON.stringify(rawJson));
+      if (json.UTF8Encoding) {
+        const encodeScale = json.UTF8Scale || 1024;
+        for (const feature of (json.features || [])) {
+          const geom = feature.geometry;
+          if (!geom || !geom.encodeOffsets) continue;
+          if (geom.type === "Polygon") {
+            geom.coordinates = geom.coordinates.map((ring, idx) =>
+              typeof ring === "string" ? decodeEChartsPolygon(ring, geom.encodeOffsets[idx], encodeScale) : ring
+            );
+          } else if (geom.type === "MultiPolygon") {
+            geom.coordinates = geom.coordinates.map((poly, pIdx) =>
+              poly.map((ring, rIdx) =>
+                typeof ring === "string" ? decodeEChartsPolygon(ring, geom.encodeOffsets[pIdx][rIdx], encodeScale) : ring
+              )
+            );
+          }
+        }
+        json.UTF8Encoding = false;
+      }
+      // 统一修正多边形环方向以适配 d3-geo 球面投影，彻底杜绝反相填满画布的问题
+      for (const feature of (json.features || [])) {
+        const geom = feature.geometry;
+        if (!geom || !geom.coordinates) continue;
+        if (geom.type === "Polygon") {
+          geom.coordinates.forEach((ring, idx) => {
+            if (!Array.isArray(ring) || ring.length < 3) return;
+            const area = d3.geoArea({ type: "Polygon", coordinates: [ring] });
+            const isHole = idx > 0;
+            if ((!isHole && area > 2 * Math.PI) || (isHole && area < 2 * Math.PI)) {
+              ring.reverse();
+            }
+          });
+        } else if (geom.type === "MultiPolygon") {
+          geom.coordinates.forEach(poly => {
+            poly.forEach((ring, idx) => {
+              if (!Array.isArray(ring) || ring.length < 3) return;
+              const area = d3.geoArea({ type: "Polygon", coordinates: [ring] });
+              const isHole = idx > 0;
+              if ((!isHole && area > 2 * Math.PI) || (isHole && area < 2 * Math.PI)) {
+                ring.reverse();
+              }
+            });
+          });
+        }
+      }
+      return json;
+    }
+
+    async function fetchFirstAvailableGeoJson(cacheKey, urls) {
+      if (APP_STATE.geoCache[cacheKey]) return APP_STATE.geoCache[cacheKey];
+      for (const url of urls) {
+        try {
+          const res = await fetch(url);
+          if (res.ok) {
+            const raw = await res.json();
+            if (raw && Array.isArray(raw.features) && raw.features.length > 0) {
+              const decoded = decodeEChartsGeoJson(raw);
+              APP_STATE.geoCache[cacheKey] = decoded;
+              return decoded;
+            }
+          }
+        } catch (e) {}
+      }
+      throw new Error(`无法加载地图数据 (${cacheKey})`);
+    }
+
+    function setMapLoading(show, text = "正在加载标准行政区划地图...") {
+      const overlay = document.getElementById("mapLoadingOverlay");
+      document.getElementById("mapLoadingText").textContent = text;
+      overlay.classList.toggle("hidden", !show);
+    }
+
+    const HOVER_CACHE = new Map();
+    let hoverRafId = 0;
+    let pendingHoverPos = null;
+    let hoverCardVisible = false;
+    let lastHoverRegionKey = "";
+
+    function clearHoverCache() {
+      HOVER_CACHE.clear();
+      lastHoverRegionKey = "";
+    }
+
+    function positionHoverCard(clientX, clientY) {
+      pendingHoverPos = { x: clientX, y: clientY };
+      if (hoverRafId) return;
+      hoverRafId = requestAnimationFrame(() => {
+        hoverRafId = 0;
+        if (!hoverCardVisible || !pendingHoverPos) return;
+        const card = document.getElementById("hoverCard");
+        const cardW = 335;
+        const cardH = 305;
+        let left = pendingHoverPos.x + 22;
+        let top = pendingHoverPos.y - 36;
+        if (left + cardW > window.innerWidth - 16) {
+          left = Math.max(12, pendingHoverPos.x - cardW - 22);
+        }
+        if (top + cardH > window.innerHeight - 16) {
+          top = Math.max(12, window.innerHeight - cardH - 16);
+        }
+        if (top < 70) top = 70;
+        card.style.transform = `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)`;
+      });
+    }
+
+    function hideHoverCard() {
+      hoverCardVisible = false;
+      pendingHoverPos = null;
+      lastHoverRegionKey = "";
+      const card = document.getElementById("hoverCard");
+      card.style.opacity = "0";
+      card.style.transform = "translate3d(-9999px, -9999px, 0)";
+    }
+
+    function getCachedRecommendSync(province, city, limit = 3) {
+      const cacheKey = `${province}|${city}|${APP_STATE.maxPrice}|${limit}`;
+      if (HOVER_CACHE.has(cacheKey)) return HOVER_CACHE.get(cacheKey);
+
+      let candidates = SPOTS_DB;
+      if (province) {
+        const normProv = normalizeProvince(province);
+        candidates = candidates.filter(s => normalizeProvince(s.province) === normProv);
+      }
+      if (city) {
+        const normCity = normalizeCity(city);
+        candidates = candidates.filter(s => normalizeCity(s.city) === normCity);
+      }
+      if (APP_STATE.maxPrice !== "" && APP_STATE.maxPrice !== null && APP_STATE.maxPrice !== undefined) {
+        const maxNum = Number(APP_STATE.maxPrice);
+        candidates = candidates.filter(s => s.price !== null && s.price !== undefined && s.price <= maxNum);
+      }
+      const preferTags = APP_STATE.user ? APP_STATE.user.prefer_tags : ["自然风光", "历史古迹"];
+      const recentViews = APP_STATE.user ? buildUserRecentViews(APP_STATE.user.user_id) : [];
+      const feedbackList = APP_STATE.user ? buildUserFeedback(APP_STATE.user.user_id) : [];
+      const res = runRecommendEngine(preferTags, recentViews, candidates, limit, feedbackList);
+      HOVER_CACHE.set(cacheKey, res.items);
+      return res.items;
+    }
+
+    function showHoverCard(regionName, clientX, clientY, isCityLevel) {
+      hoverCardVisible = true;
+      const card = document.getElementById("hoverCard");
+      card.style.opacity = "1";
+      positionHoverCard(clientX, clientY);
+
+      const regionKey = `${isCityLevel ? "city" : "prov"}:${regionName}`;
+      if (regionKey === lastHoverRegionKey) return;
+      lastHoverRegionKey = regionKey;
+
+      let items = [];
+      let usedProvFallback = false;
+      if (isCityLevel && APP_STATE.currentProvince) {
+        items = getCachedRecommendSync(APP_STATE.currentProvince.short, regionName, 3);
+        if (!items.length) {
+          items = getCachedRecommendSync(APP_STATE.currentProvince.short, "", 3);
+          usedProvFallback = true;
+        }
+      } else {
+        items = getCachedRecommendSync(regionName, "", 3);
+      }
+
+      document.getElementById("hoverRegionTitle").textContent = isCityLevel
+        ? `${regionName} · 本市个性化推荐`
+        : `${regionName} · 全省个性化推荐`;
+      document.getElementById("hoverRegionBadge").textContent = APP_STATE.user
+        ? (usedProvFallback ? "省内精选" : `匹配 Top ${items.length}`)
+        : "热门预览";
+      document.getElementById("hoverActionText").textContent = isCityLevel
+        ? `点击展开【${regionName}】完整景点列表 →`
+        : `点击进入【${regionName}】放大地图 →`;
+      document.getElementById("hoverAuthNote").classList.toggle("hidden", Boolean(APP_STATE.user));
+
+      const listEl = document.getElementById("hoverSpotList");
+      if (!items.length) {
+        listEl.innerHTML = `<div class="py-4 text-center text-xs text-[#5C706C] bg-[#F4F7F5] rounded-xl">当前票价条件下暂无匹配景点，可放宽票价上限查看。</div>`;
+        return;
+      }
+
+      listEl.innerHTML = items.map((spot, idx) => `
+        <div class="rounded-xl bg-[#F6F9F7] border border-[#1B524A]/10 px-3 py-2">
+          <div class="flex items-start justify-between gap-2">
+            <div class="min-w-0">
+              <div class="flex items-center gap-1.5">
+                <span class="w-4 h-4 rounded-md bg-[#1B524A] text-white text-[10px] font-bold flex items-center justify-center shrink-0">${idx + 1}</span>
+                <span class="font-bold text-xs text-[#1F2D2B] truncate">${spot.spot_name}</span>
+              </div>
+              <div class="flex items-center gap-1.5 mt-1 flex-wrap">
+                <span class="text-[10px] text-[#5C706C]">${spot.city}</span>
+                ${spot.tags.map(t => `<span class="text-[10px] px-1.5 py-0.5 rounded bg-[#DCEBE6]/80 text-[#1B524A]">${t}</span>`).join("")}
+              </div>
+            </div>
+            <div class="text-right shrink-0">
+              <div class="text-xs font-extrabold text-[#D97736]">${spot.pred_score}分</div>
+              <div class="text-[10px] text-[#5C706C] mt-0.5">${formatPrice(spot.price)} · ★${spot.rating ?? "-"}</div>
+            </div>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    function updateBreadcrumbUI() {
+      const sep1 = document.getElementById("crumbSep1");
+      const btnProv = document.getElementById("btnCrumbProvince");
+      const sep2 = document.getElementById("crumbSep2");
+      const crumbCity = document.getElementById("crumbCity");
+      const backFloat = document.getElementById("btnReturnChinaFloat");
+      const badge = document.getElementById("mapLevelBadge");
+      const hint = document.getElementById("mapHintText");
+
+      if (APP_STATE.level === "china") {
+        sep1.classList.add("hidden");
+        btnProv.classList.add("hidden");
+        sep2.classList.add("hidden");
+        crumbCity.classList.add("hidden");
+        backFloat.classList.add("hidden");
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>全国省级视图 · 含台湾省与港澳`;
+        hint.textContent = "鼠标移入省份上浮查看推荐 · 点击省份进入市级放大地图";
+      } else {
+        sep1.classList.remove("hidden");
+        btnProv.classList.remove("hidden");
+        btnProv.textContent = APP_STATE.currentProvince.full;
+        backFloat.classList.remove("hidden");
+        badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>${APP_STATE.currentProvince.full} · 市级视图`;
+        hint.textContent = "鼠标移入各市上浮查看推荐 · 点击城市展开完整景点列表（按 Esc 返回全国）";
+
+        if (APP_STATE.selectedCity) {
+          sep2.classList.remove("hidden");
+          crumbCity.classList.remove("hidden");
+          crumbCity.textContent = APP_STATE.selectedCity;
+        } else {
+          sep2.classList.add("hidden");
+          crumbCity.classList.add("hidden");
+        }
+      }
+    }
+
+    // 密集区域省名微调偏移（避免北京/天津/河北、上海/江苏、香港/澳门/广东文字重叠）
+    const PROVINCE_LABEL_OFFSETS = {
+      "北京": [0, -10],
+      "天津": [16, 4],
+      "河北": [-10, 12],
+      "上海": [18, 2],
+      "江苏": [4, -4],
+      "浙江": [4, 4],
+      "广东": [-6, -4],
+      "香港": [18, 10],
+      "澳门": [-14, 12],
+      "台湾": [16, 4],
+      "宁夏": [-2, -2],
+      "甘肃": [-12, 8],
+      "内蒙古": [0, 14]
+    };
+
+    let currentSvgZoom = null;
+    let currentSvgEl = null;
+
+    // D3 SVG 通用地图渲染器（精准比例、清晰描边、防文字重叠、支持缩放与真实上浮）
+    async function drawD3GeoMap(geoJson, { isCityLevel = false, provinceShort = "", showTaiwanPins = false } = {}) {
+      const host = document.getElementById("mapSvgHost");
+      document.getElementById("mapErrorOverlay").classList.add("hidden");
+      host.classList.remove("hidden");
+      host.innerHTML = "";
+
+      const rect = host.getBoundingClientRect();
+      const width = Math.max(Math.round(rect.width), 680);
+      const height = Math.max(Math.round(rect.height), 520);
+
+      const allFeatures = geoJson.features || [];
+      // 过滤掉无名要素与南海十段线辅助线框（100000_JD），避免拉偏主图比例导致大陆压缩成一团
+      const mainFeatures = allFeatures.filter(f => {
+        const p = f.properties || {};
+        const ad = String(p.adcode || "");
+        const nm = (p.name || "").trim();
+        return nm !== "" && nm !== "南海诸岛" && !ad.endsWith("_JD");
+      });
+      const borderDecorFeatures = allFeatures.filter(f => {
+        const p = f.properties || {};
+        const ad = String(p.adcode || "");
+        const nm = (p.name || "").trim();
+        return ad.endsWith("_JD") || nm === "南海诸岛";
+      });
+
+      const fitCollection = {
+        type: "FeatureCollection",
+        features: mainFeatures.length ? mainFeatures : allFeatures
+      };
+
+      // 预先计算各区域最高推荐分用于配色
+      const scoreMap = {};
+      for (const feat of mainFeatures) {
+        const name = feat.properties && feat.properties.name;
+        if (!name) continue;
+        const res = await ApiClient.getRecommend(APP_STATE.user, isCityLevel
+          ? { province: provinceShort, city: name, max_price: APP_STATE.maxPrice, limit: 1 }
+          : { province: name, max_price: APP_STATE.maxPrice, limit: 1 }
+        );
+        scoreMap[name] = res.data.items.length ? res.data.items[0].pred_score : 74;
+      }
+
+      const svg = d3.select(host)
+        .append("svg")
+        .attr("width", "100%")
+        .attr("height", "100%")
+        .attr("viewBox", `0 0 ${width} ${height}`)
+        .attr("preserveAspectRatio", "xMidYMid meet");
+
+      const padX = isCityLevel ? width * 0.14 : width * 0.08;
+      const padTop = isCityLevel ? height * 0.07 : height * 0.04;
+      const padBottom = isCityLevel ? height * 0.10 : height * 0.08;
+
+      // 使用标准 Web 墨卡托投影并仅按 34 省主体边界自适应（分离南海诸岛附图），确保正北朝上、比例协调清晰
+      const projection = d3.geoMercator().fitExtent(
+        [[padX, padTop], [width - padX, height - padBottom]],
+        fitCollection
+      );
+
+      const pathGen = d3.geoPath().projection(projection);
+
+      // 可缩放拖拽的总容器
+      const viewportGroup = svg.append("g").attr("class", "map-viewport");
+
+      // 主交互地图层 + 零滤镜开销的顶层纯矢量上浮高亮层（60fps 丝滑渲染）
+      const mapGroup = viewportGroup.append("g");
+      const liftLayer = viewportGroup.append("g").style("pointer-events", "none");
+      const liftShadow = liftLayer.append("path")
+        .attr("class", "geo-lift-shadow")
+        .attr("opacity", 0);
+      const liftClone = liftLayer.append("path")
+        .attr("class", "geo-lift-clone")
+        .attr("opacity", 0);
+      const labelGroup = viewportGroup.append("g");
+
+      const paths = mapGroup.selectAll("path")
+        .data(mainFeatures)
+        .join("path")
+        .attr("d", pathGen)
+        .attr("class", "geo-region")
+        .attr("fill", d => scoreToColor(scoreMap[d.properties.name] || 74))
+        .attr("stroke", "#FFFFFF")
+        .attr("stroke-width", isCityLevel ? 1.4 : 1.15)
+        .attr("vector-effect", "non-scaling-stroke");
+
+      const labels = labelGroup.selectAll("text")
+        .data(mainFeatures)
+        .join("text")
+        .attr("class", "geo-label")
+        .attr("x", d => {
+          const c = d.properties.cp || d.properties.centroid || d.properties.center;
+          let x = c ? projection(c)[0] : pathGen.centroid(d)[0];
+          if (!Number.isFinite(x)) return -999;
+          if (!isCityLevel) {
+            const shortName = normalizeProvince(d.properties.name);
+            const off = PROVINCE_LABEL_OFFSETS[shortName];
+            if (off) x += off[0];
+          }
+          return x;
+        })
+        .attr("y", d => {
+          const c = d.properties.cp || d.properties.centroid || d.properties.center;
+          let y = c ? projection(c)[1] : pathGen.centroid(d)[1];
+          if (!Number.isFinite(y)) return -999;
+          if (!isCityLevel) {
+            const shortName = normalizeProvince(d.properties.name);
+            const off = PROVINCE_LABEL_OFFSETS[shortName];
+            if (off) y += off[1];
+          }
+          return y;
+        })
+        .attr("text-anchor", "middle")
+        .attr("dominant-baseline", "central")
+        .attr("font-size", isCityLevel ? "11.5px" : "10.5px")
+        .attr("fill", d => (scoreMap[d.properties.name] || 74) >= 90 ? "#FFFFFF" : "#1D3B36")
+        .style("paint-order", "stroke")
+        .style("stroke", d => (scoreMap[d.properties.name] || 74) >= 90 ? "rgba(27,82,74,0.45)" : "rgba(255,255,255,0.75)")
+        .style("stroke-width", "2.5px")
+        .style("stroke-linejoin", "round")
+        .text(d => isCityLevel ? normalizeCity(d.properties.name) : normalizeProvince(d.properties.name));
+
+      let activeLiftedLabel = null;
+
+      function clearActiveHover() {
+        liftShadow.attr("opacity", 0);
+        liftClone.attr("opacity", 0);
+        if (activeLiftedLabel) {
+          activeLiftedLabel.classed("is-lifted", false);
+          activeLiftedLabel = null;
+        }
+        hideHoverCard();
+      }
+
+      // 仅在跨元素边界（mouseover）或离开画布（mouseleave）时清理，零逐像素事件开销
+      svg.on("mouseleave", clearActiveHover);
+      svg.on("mouseover", event => {
+        if (event.target === svg.node()) {
+          clearActiveHover();
+        }
+      });
+
+      // 建立地名到 label DOM 的 O(1) 索引，避免每次 hover 遍历全部 34 个标签
+      const labelByName = new Map();
+      labels.each(function (d) {
+        if (d.properties && d.properties.name) {
+          labelByName.set(d.properties.name, d3.select(this));
+        }
+      });
+
+      paths
+        .on("mouseenter", function (event, d) {
+          const name = d.properties && d.properties.name;
+          if (!name) return;
+          if (activeLiftedLabel) activeLiftedLabel.classed("is-lifted", false);
+          activeLiftedLabel = labelByName.get(name) || null;
+          if (activeLiftedLabel) activeLiftedLabel.classed("is-lifted", true);
+          const dPath = this.getAttribute("d");
+          liftShadow.attr("d", dPath).attr("opacity", 1);
+          liftClone.attr("d", dPath).attr("opacity", 1);
+          showHoverCard(name, event.clientX, event.clientY, isCityLevel);
+        })
+        .on("mousemove", function (event) {
+          positionHoverCard(event.clientX, event.clientY);
+        })
+        .on("mouseleave", clearActiveHover)
+        .on("click", function (event, d) {
+          const name = d.properties && d.properties.name;
+          if (!name) return;
+          hideHoverCard();
+          if (!isCityLevel) {
+            requireLogin(`请先登录，随后即可进入【${name}】放大地图探索市级推荐。`, () => {
+              renderProvinceMap(name);
+            });
+          } else {
+            requireLogin(`请先登录，查看【${name}】完整个性化推荐景点列表。`, () => {
+              renderCityDrawer(provinceShort, name);
+            });
+          }
+        });
+
+      // 台湾省单轮廓放大时，叠加主要旅游城市交互标记点（台北/南投/花莲/高雄/台南）
+      if (showTaiwanPins) {
+        const pinGroup = viewportGroup.append("g");
+        const pins = pinGroup.selectAll("g")
+          .data(TAIWAN_CITY_POINTS)
+          .join("g")
+          .attr("class", "taiwan-pin")
+          .attr("transform", d => {
+            const pt = projection([d.lng, d.lat]);
+            return `translate(${pt[0]}, ${pt[1]})`;
+          })
+          .style("cursor", "pointer");
+
+        pins.append("circle")
+          .attr("r", 8)
+          .attr("fill", "#D97736")
+          .attr("stroke", "#FFFFFF")
+          .attr("stroke-width", 2.5)
+          ;
+
+        pins.append("text")
+          .attr("x", 13)
+          .attr("y", 4)
+          .attr("font-size", "12px")
+          .attr("font-weight", "700")
+          .attr("fill", "#1B524A")
+          .style("paint-order", "stroke")
+          .style("stroke", "rgba(255,255,255,0.9)")
+          .style("stroke-width", "3px")
+          .text(d => d.name);
+
+        pins
+          .on("mouseenter", (event, d) => showHoverCard(d.name, event.clientX, event.clientY, true))
+          .on("mousemove", event => positionHoverCard(event.clientX, event.clientY))
+          .on("mouseleave", () => { clearHoverCache(); hideHoverCard(); })
+          .on("click", (event, d) => {
+            hideHoverCard();
+            requireLogin(`请先登录，查看【${d.name}】完整个性化推荐景点列表。`, () => {
+              renderCityDrawer("台湾", d.name);
+            });
+          });
+      }
+
+      // 若存在南海诸岛边界（100000_JD），在右下角绘制干净的小附图，绝不拉偏主图比例
+      if (!isCityLevel && borderDecorFeatures.length) {
+        const insetW = 78;
+        const insetH = 102;
+        const insetX = width - insetW - 62;
+        const insetY = height - insetH - 18;
+        const insetG = svg.append("g").attr("transform", `translate(${insetX}, ${insetY})`);
+        insetG.append("rect")
+          .attr("width", insetW)
+          .attr("height", insetH)
+          .attr("rx", 10)
+          .attr("fill", "rgba(255,255,255,0.82)")
+          .attr("stroke", "rgba(27,82,74,0.22)")
+          .attr("stroke-width", 1);
+
+        const scsProj = d3.geoMercator().fitExtent([[6, 6], [insetW - 6, insetH - 18]], {
+          type: "FeatureCollection",
+          features: borderDecorFeatures
+        });
+        const scsPath = d3.geoPath().projection(scsProj);
+        insetG.selectAll("path")
+          .data(borderDecorFeatures)
+          .join("path")
+          .attr("d", scsPath)
+          .attr("fill", "none")
+          .attr("stroke", "#2C7A6E")
+          .attr("stroke-width", 1.1)
+          .attr("stroke-dasharray", "3,2");
+
+        insetG.append("text")
+          .attr("x", insetW / 2)
+          .attr("y", insetH - 6)
+          .attr("text-anchor", "middle")
+          .attr("font-size", "9px")
+          .attr("fill", "#5C706C")
+          .text("南海诸岛");
+      }
+
+      // 绑定平滑缩放与拖拽
+      const zoomBehavior = d3.zoom()
+        .scaleExtent([0.85, 5])
+        .on("zoom", event => {
+          viewportGroup.attr("transform", event.transform);
+        });
+      svg.call(zoomBehavior);
+      currentSvgZoom = zoomBehavior;
+      currentSvgEl = svg;
+    }
+
+    async function renderChinaMap(silent = false) {
+      APP_STATE.level = "china";
+      APP_STATE.currentProvince = null;
+      APP_STATE.selectedCity = null;
+      if (!silent) {
+        closeCityDrawer();
+        hideHoverCard();
+      }
+      updateBreadcrumbUI();
+      if (!silent) setMapLoading(true, "正在加载中国正版行政区划地图（含台湾省）...");
+
+      try {
+        const json = await fetchFirstAvailableGeoJson("china", [
+          "https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/json/china.json",
+          "https://unpkg.com/echarts@4.9.0/map/json/china.json",
+          "https://cdn.jsdelivr.net/gh/mouday/echarts-map@master/echarts-4.2.1-rc1-map/json/china.json",
+          "https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json"
+        ]);
+        APP_STATE.isFallbackMode = false;
+        await drawD3GeoMap(json, { isCityLevel: false });
+      } catch (err) {
+        document.getElementById("mapErrorOverlay").classList.remove("hidden");
+      } finally {
+        setMapLoading(false);
+      }
+    }
+
+    async function renderProvinceMap(provinceName, silent = false) {
+      const meta = getProvinceMeta(provinceName);
+      if (!meta) return;
+
+      APP_STATE.level = "province";
+      APP_STATE.currentProvince = meta;
+      if (!silent) {
+        APP_STATE.selectedCity = null;
+        closeCityDrawer();
+        hideHoverCard();
+      }
+      updateBreadcrumbUI();
+      if (!silent) setMapLoading(true, `正在加载 ${meta.full} 正版市级地图...`);
+
+      try {
+        const json = await fetchFirstAvailableGeoJson(`prov_${meta.pinyin}`, [
+          `https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/json/province/${meta.pinyin}.json`,
+          `https://unpkg.com/echarts@4.9.0/map/json/province/${meta.pinyin}.json`,
+          `https://cdn.jsdelivr.net/gh/mouday/echarts-map@master/echarts-4.2.1-rc1-map/json/province/${meta.pinyin}.json`,
+          `https://geo.datav.aliyun.com/areas_v3/bound/${meta.adcode}_full.json`,
+          `https://geo.datav.aliyun.com/areas_v3/bound/${meta.adcode}.json`
+        ]);
+        APP_STATE.isFallbackMode = false;
+        const showTaiwanPins = meta.adcode === "710000" && (json.features || []).length <= 1;
+        await drawD3GeoMap(json, {
+          isCityLevel: true,
+          provinceShort: meta.short,
+          showTaiwanPins
+        });
+      } catch (err) {
+        document.getElementById("mapErrorOverlay").classList.remove("hidden");
+      } finally {
+        setMapLoading(false);
+      }
+    }
+
+    // =========================================================================
+    // 9. 右侧市级抽屉与景点详情弹窗
+    // =========================================================================
+    function openCityDrawer() {
+      document.getElementById("cityDrawer").classList.remove("translate-x-[115%]");
+    }
+
+    function closeCityDrawer() {
+      document.getElementById("cityDrawer").classList.add("translate-x-[115%]");
+      APP_STATE.selectedCity = null;
+      updateBreadcrumbUI();
+    }
+
+    async function renderCityDrawer(provinceShort, cityName) {
+      APP_STATE.selectedCity = cityName || `${provinceShort}全省`;
+      updateBreadcrumbUI();
+      openCityDrawer();
+
+      document.getElementById("drawerCityTitle").textContent = cityName || `${provinceShort}全省`;
+      const res = await ApiClient.getRecommend(APP_STATE.user, {
+        province: provinceShort,
+        city: cityName || "",
+        max_price: APP_STATE.maxPrice,
+        limit: 20
+      });
+      let items = res.code === 200 ? res.data.items : [];
+
+      let fallbackToProv = false;
+      if (!items.length && cityName) {
+        const provRes = await ApiClient.getRecommend(APP_STATE.user, {
+          province: provinceShort,
+          max_price: APP_STATE.maxPrice,
+          limit: 10
+        });
+        items = provRes.code === 200 ? provRes.data.items : [];
+        fallbackToProv = true;
+      }
+
+      document.getElementById("drawerCitySub").textContent = fallbackToProv
+        ? `当前市暂无独立样本，已为你展示${provinceShort}省内高匹配景点`
+        : `共匹配 ${items.length} 个推荐景点 · 点击卡片查看详情、收藏或评分`;
+
+      const listEl = document.getElementById("drawerSpotList");
+      if (!items.length) {
+        listEl.innerHTML = `<div class="py-12 text-center text-xs text-[#5C706C]">当前票价条件下暂无符合条件的景点，请调整顶部票价筛选。</div>`;
+        return;
+      }
+
+      const hist = APP_STATE.user ? getUserHistory(APP_STATE.user.user_id) : null;
+      listEl.innerHTML = items.map(spot => {
+        const fb = hist && hist.feedbackMap[spot.spot_id];
+        const isFav = fb && fb.is_favorite;
+        const uRating = fb && fb.user_rating;
+        return `
+          <article data-spot-id="${spot.spot_id}" class="spot-card-item cursor-pointer rounded-2xl bg-white border border-[#1B524A]/12 hover:border-[#2C7A6E] hover:shadow-md p-3.5 transition">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <div class="flex items-center gap-1.5">
+                  <span class="px-1.5 py-0.5 rounded-md bg-[#1B524A] text-white text-[10px] font-bold">#${spot.rank_no}</span>
+                  <h4 class="font-bold text-sm text-[#1F2D2B] truncate">${spot.spot_name}</h4>
+                </div>
+                <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+                  <span class="text-[11px] text-[#5C706C]">${spot.province}·${spot.city}</span>
+                  ${spot.tags.map(t => `<span class="text-[10px] px-2 py-0.5 rounded-full bg-[#DCEBE6] text-[#1B524A] font-medium">${t}</span>`).join("")}
+                </div>
+              </div>
+              <div class="text-right shrink-0">
+                <div class="text-base font-extrabold text-[#D97736]">${spot.pred_score}</div>
+                <div class="text-[10px] text-[#5C706C]">推荐分</div>
+              </div>
+            </div>
+            <p class="text-[11px] text-[#5C706C] mt-2">${spot.rec_reason}</p>
+            <div class="mt-2.5 pt-2 border-t border-[#1B524A]/8 flex items-center justify-between text-[11px]">
+              <div class="flex items-center gap-2.5 text-[#5C706C]">
+                <span class="font-semibold text-[#1B524A]">${formatPrice(spot.price)}</span>
+                <span>口碑 ★ ${spot.rating ?? "暂无"}</span>
+              </div>
+              <div class="flex items-center gap-2">
+                ${isFav ? `<span class="text-[#D97736] font-semibold">♥ 已收藏</span>` : ""}
+                ${uRating ? `<span class="text-[#2C7A6E] font-semibold">我评 ${uRating}★</span>` : ""}
+                <span class="text-[#1B524A] font-semibold">详情 →</span>
+              </div>
+            </div>
+          </article>
+        `;
+      }).join("");
+
+      listEl.querySelectorAll(".spot-card-item").forEach(card => {
+        card.addEventListener("click", () => {
+          const sid = Number(card.getAttribute("data-spot-id"));
+          requireLogin("登录后即可查看景点详情、自动记录浏览偏好并收藏评分。", () => {
+            openSpotDetailModal(sid);
+          });
+        });
+      });
+    }
+
+    async function openSpotDetailModal(spotId) {
+      APP_STATE.activeDetailSpotId = spotId;
+      const detailRes = await ApiClient.getSpotDetail(APP_STATE.user, spotId);
+      if (detailRes.code !== 200) {
+        showToast(detailRes.msg || "景点加载失败", "warn");
+        return;
+      }
+      // 详情加载成功后，前端主动发送一次 view 行为（严格遵循后端任务单）
+      await ApiClient.postBehavior(APP_STATE.user, { behavior_type: "view", spot_id: spotId });
+      await refreshUserWeightsAndUI();
+
+      const recRes = await ApiClient.getRecommend(APP_STATE.user, {
+        province: detailRes.data.province,
+        limit: 50
+      });
+      const rankedSpot = recRes.data.items.find(s => s.spot_id === spotId) || detailRes.data;
+
+      document.getElementById("detailLocation").textContent = `${detailRes.data.province} · ${detailRes.data.city}`;
+      document.getElementById("detailSpotId").textContent = `ID #${detailRes.data.spot_id}`;
+      document.getElementById("detailSpotName").textContent = detailRes.data.spot_name;
+      document.getElementById("detailTags").innerHTML = detailRes.data.tags
+        .map(t => `<span class="px-2.5 py-0.5 rounded-full bg-white/20 text-white text-[11px] font-medium">${t}</span>`)
+        .join("");
+      document.getElementById("detailRating").textContent = detailRes.data.rating ? `★ ${detailRes.data.rating}` : "暂无";
+      document.getElementById("detailPrice").textContent = formatPrice(detailRes.data.price);
+      document.getElementById("detailPredScore").textContent = rankedSpot.pred_score ?? "-";
+      document.getElementById("detailRecReason").textContent = rankedSpot.rec_reason || "基于当前兴趣标签与平台口碑综合推荐";
+      document.getElementById("detailIntro").textContent = detailRes.data.intro || "优质文旅目的地，推荐结合出行季节与预算规划行程。";
+
+      renderDetailFeedbackControls(detailRes.data.is_favorite, detailRes.data.user_rating);
+
+      const modal = document.getElementById("spotDetailModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function renderDetailFeedbackControls(isFavorite, userRating) {
+      const favBtn = document.getElementById("btnToggleFavorite");
+      const favText = document.getElementById("favBtnText");
+      if (isFavorite) {
+        favBtn.className = "px-4 py-2 rounded-xl border border-[#D97736] bg-[#FDF3E7] text-[#D97736] text-xs font-bold flex items-center gap-1.5 transition";
+        favText.textContent = "已收藏（点击取消）";
+      } else {
+        favBtn.className = "px-4 py-2 rounded-xl border border-[#1B524A]/20 bg-white text-[#1B524A] hover:bg-[#DCEBE6]/50 text-xs font-semibold flex items-center gap-1.5 transition";
+        favText.textContent = "收藏景点";
+      }
+      favBtn.dataset.isFav = isFavorite ? "1" : "0";
+
+      const starGroup = document.getElementById("detailStarGroup");
+      starGroup.innerHTML = [1, 2, 3, 4, 5].map(n => {
+        const active = userRating && n <= userRating;
+        return `<button type="button" data-star="${n}" class="star-btn text-lg leading-none ${active ? "text-[#D97736]" : "text-gray-300 hover:text-[#E8A36D]"}" title="打 ${n} 星">★</button>`;
+      }).join("");
+      document.getElementById("detailUserRatingText").textContent = userRating ? `${userRating} 星` : "未评";
+
+      starGroup.querySelectorAll("button[data-star]").forEach(btn => {
+        btn.addEventListener("click", async () => {
+          const stars = Number(btn.getAttribute("data-star"));
+          const res = await ApiClient.postBehavior(APP_STATE.user, {
+            behavior_type: "rate",
+            spot_id: APP_STATE.activeDetailSpotId,
+            rating: stars
+          });
+          if (res.code === 200) {
+            renderDetailFeedbackControls(res.data.is_favorite, res.data.user_rating);
+            await refreshUserWeightsAndUI();
+            showToast(`已给出 ${stars} 星评分，兴趣权重已实时更新`, "success");
+          }
+        });
+      });
+    }
+
+    // =========================================================================
+    // 10. 弹窗与交互事件绑定
+    // =========================================================================
+    function openAuthModal(reasonText) {
+      if (reasonText) document.getElementById("authPromptReason").textContent = reasonText;
+      document.getElementById("loginError").classList.add("hidden");
+      document.getElementById("registerError").classList.add("hidden");
+      const modal = document.getElementById("authModal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeAuthModal() {
+      const modal = document.getElementById("authModal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    async function completeAuthSuccess(userData, welcomeMsg) {
+      APP_STATE.user = userData;
+      try { localStorage.setItem("zhiyou_current_user", JSON.stringify(userData)); } catch (e) {}
+      closeAuthModal();
+      showToast(welcomeMsg, "success");
+      await refreshUserWeightsAndUI();
+      if (APP_STATE.pendingAction) {
+        const fn = APP_STATE.pendingAction;
+        APP_STATE.pendingAction = null;
+        fn();
+      }
+    }
+
+    function bindEvents() {
+      const tabLogin = document.getElementById("tabLogin");
+      const tabRegister = document.getElementById("tabRegister");
+      const loginForm = document.getElementById("loginForm");
+      const registerForm = document.getElementById("registerForm");
+
+      tabLogin.addEventListener("click", () => {
+        tabLogin.className = "py-2 rounded-lg bg-white text-[#1B524A] shadow-sm transition";
+        tabRegister.className = "py-2 rounded-lg text-[#5C706C] hover:text-[#1B524A] transition";
+        loginForm.classList.remove("hidden");
+        registerForm.classList.add("hidden");
+        document.getElementById("authModalTitle").textContent = "登录开启个性化文旅探索";
+      });
+
+      tabRegister.addEventListener("click", () => {
+        tabRegister.className = "py-2 rounded-lg bg-white text-[#1B524A] shadow-sm transition";
+        tabLogin.className = "py-2 rounded-lg text-[#5C706C] hover:text-[#1B524A] transition";
+        registerForm.classList.remove("hidden");
+        loginForm.classList.add("hidden");
+        document.getElementById("authModalTitle").textContent = "新用户注册 · 定制初始偏好";
+        renderSelectableTagGrid("regTagGrid", APP_STATE.regSelectedTags, "regTagCount");
+      });
+
+      loginForm.addEventListener("submit", async e => {
+        e.preventDefault();
+        const u = document.getElementById("loginUsername").value;
+        const p = document.getElementById("loginPassword").value;
+        const res = await ApiClient.login(u, p);
+        if (res.code !== 200) {
+          const err = document.getElementById("loginError");
+          err.textContent = res.msg;
+          err.classList.remove("hidden");
+          return;
+        }
+        await completeAuthSuccess(res.data, `欢迎回来，${res.data.username}！个性化地图已就绪`);
+      });
+
+      document.getElementById("btnDemoUser1").addEventListener("click", async () => {
+        const res = await ApiClient.login("demo1", "123456");
+        if (res.code === 200) await completeAuthSuccess(res.data, "已登录演示账号 demo1（自然风光 · 休闲度假）");
+      });
+
+      document.getElementById("btnDemoUser2").addEventListener("click", async () => {
+        const res = await ApiClient.login("demo2", "123456");
+        if (res.code === 200) await completeAuthSuccess(res.data, "已登录演示账号 demo2（历史古迹 · 博物展览）");
+      });
+
+      registerForm.addEventListener("submit", async e => {
+        e.preventDefault();
+        const u = document.getElementById("regUsername").value;
+        const p = document.getElementById("regPassword").value;
+        const res = await ApiClient.register(u, p, APP_STATE.regSelectedTags);
+        if (res.code !== 200) {
+          const err = document.getElementById("registerError");
+          err.textContent = res.msg;
+          err.classList.remove("hidden");
+          return;
+        }
+        await completeAuthSuccess(res.data, `注册成功！欢迎 ${res.data.username} 开启探索`);
+      });
+
+      document.getElementById("btnAuthAction").addEventListener("click", () => {
+        if (APP_STATE.user) {
+          openProfileModal();
+        } else {
+          openAuthModal("请登录或注册账号，解锁个性化旅游推荐。");
+        }
+      });
+
+      document.getElementById("btnCloseAuthModal").addEventListener("click", closeAuthModal);
+
+      function openProfileModal() {
+        APP_STATE.profileSelectedTags = [...APP_STATE.user.prefer_tags];
+        renderSelectableTagGrid("profileTagGrid", APP_STATE.profileSelectedTags, "profileTagCount");
+        renderWeightBars("profileWeightDetail");
+        const modal = document.getElementById("profileModal");
+        modal.classList.remove("hidden");
+        modal.classList.add("flex");
+      }
+
+      document.getElementById("btnOpenProfile").addEventListener("click", () => {
+        requireLogin("登录后可查看你的 6 维实时兴趣权重并修改初始偏好。", openProfileModal);
+      });
+
+      document.getElementById("btnCloseProfileModal").addEventListener("click", () => {
+        document.getElementById("profileModal").classList.add("hidden");
+        document.getElementById("profileModal").classList.remove("flex");
+      });
+
+      document.getElementById("btnSaveProfile").addEventListener("click", async () => {
+        const res = await ApiClient.updateProfile(APP_STATE.user, APP_STATE.profileSelectedTags);
+        if (res.code !== 200) {
+          showToast(res.msg, "warn");
+          return;
+        }
+        document.getElementById("profileModal").classList.add("hidden");
+        document.getElementById("profileModal").classList.remove("flex");
+        await refreshUserWeightsAndUI();
+        showToast("初始兴趣标签已更新（历史行为已保留）", "success");
+      });
+
+      document.getElementById("btnLogout").addEventListener("click", async () => {
+        APP_STATE.user = null;
+        try { localStorage.removeItem("zhiyou_current_user"); } catch (e) {}
+        document.getElementById("profileModal").classList.add("hidden");
+        document.getElementById("profileModal").classList.remove("flex");
+        await refreshUserWeightsAndUI();
+        showToast("已退出登录", "info");
+      });
+
+      const priceSelect = document.getElementById("priceFilter");
+      priceSelect.addEventListener("change", () => {
+        const nextVal = priceSelect.value;
+        if (!APP_STATE.user) {
+          priceSelect.value = APP_STATE.maxPrice;
+          requireLogin("登录后可按最高票价实时筛选全国与各市推荐景点。", async () => {
+            priceSelect.value = nextVal;
+            APP_STATE.maxPrice = nextVal;
+            clearHoverCache();
+            await refreshUserWeightsAndUI();
+            showToast(nextVal === "" ? "已恢复不限票价" : `已筛选票价 ≤ ¥${nextVal}`, "info");
+          });
+          return;
+        }
+        APP_STATE.maxPrice = nextVal;
+        clearHoverCache();
+        refreshUserWeightsAndUI();
+        showToast(nextVal === "" ? "已恢复不限票价" : (nextVal === "0" ? "仅展示免费景点" : `已筛选票价 ≤ ¥${nextVal}`), "info");
+      });
+
+      document.getElementById("btnCloseSpotModal").addEventListener("click", () => {
+        document.getElementById("spotDetailModal").classList.add("hidden");
+        document.getElementById("spotDetailModal").classList.remove("flex");
+      });
+
+      document.getElementById("btnToggleFavorite").addEventListener("click", async () => {
+        const btn = document.getElementById("btnToggleFavorite");
+        const isFav = btn.dataset.isFav === "1";
+        const res = await ApiClient.postBehavior(APP_STATE.user, {
+          behavior_type: isFav ? "unfav" : "fav",
+          spot_id: APP_STATE.activeDetailSpotId
+        });
+        if (res.code === 200) {
+          renderDetailFeedbackControls(res.data.is_favorite, res.data.user_rating);
+          await refreshUserWeightsAndUI();
+          showToast(res.data.is_favorite ? "已收藏该景点，兴趣权重已提升" : "已取消收藏，权重已同步调整", "success");
+        }
+      });
+
+      document.getElementById("btnBrandHome").addEventListener("click", () => renderChinaMap(false));
+      document.getElementById("btnBackChina").addEventListener("click", () => renderChinaMap(false));
+      document.getElementById("btnReturnChinaFloat").addEventListener("click", () => renderChinaMap(false));
+      document.getElementById("btnCrumbProvince").addEventListener("click", () => {
+        if (APP_STATE.currentProvince) closeCityDrawer();
+      });
+      document.getElementById("btnCloseDrawer").addEventListener("click", closeCityDrawer);
+      document.getElementById("btnZoomIn").addEventListener("click", () => {
+        if (currentSvgEl && currentSvgZoom) currentSvgEl.transition().duration(220).call(currentSvgZoom.scaleBy, 1.3);
+      });
+      document.getElementById("btnZoomOut").addEventListener("click", () => {
+        if (currentSvgEl && currentSvgZoom) currentSvgEl.transition().duration(220).call(currentSvgZoom.scaleBy, 0.77);
+      });
+      document.getElementById("btnZoomReset").addEventListener("click", () => {
+        if (currentSvgEl && currentSvgZoom) currentSvgEl.transition().duration(260).call(currentSvgZoom.transform, d3.zoomIdentity);
+      });
+
+      document.getElementById("btnRetryMap").addEventListener("click", () => {
+        if (APP_STATE.level === "province" && APP_STATE.currentProvince) {
+          renderProvinceMap(APP_STATE.currentProvince.full, false);
+        } else {
+          renderChinaMap(false);
+        }
+      });
+
+      document.getElementById("btnQuickTaiwan").addEventListener("click", () => {
+        requireLogin("登录后即可点击进入台湾省放大地图并查看个性化推荐。", () => {
+          renderProvinceMap("台湾省", false);
+        });
+      });
+
+      document.getElementById("btnOpenApiModal").addEventListener("click", () => {
+        const m = document.getElementById("apiModal");
+        m.classList.remove("hidden");
+        m.classList.add("flex");
+      });
+      document.getElementById("btnCloseApiModal").addEventListener("click", () => {
+        document.getElementById("apiModal").classList.add("hidden");
+        document.getElementById("apiModal").classList.remove("flex");
+      });
+
+      window.addEventListener("keydown", e => {
+        if (e.key !== "Escape") return;
+        if (!document.getElementById("spotDetailModal").classList.contains("hidden")) {
+          document.getElementById("spotDetailModal").classList.add("hidden");
+          document.getElementById("spotDetailModal").classList.remove("flex");
+        } else if (!document.getElementById("authModal").classList.contains("hidden")) {
+          closeAuthModal();
+        } else if (APP_STATE.level === "province") {
+          renderChinaMap(false);
+        }
+      });
+
+      let resizeTimer = null;
+      window.addEventListener("resize", () => {
+        clearTimeout(resizeTimer);
+        resizeTimer = setTimeout(() => {
+          if (!APP_STATE.isFallbackMode) {
+            if (APP_STATE.level === "china") renderChinaMap(true);
+            else if (APP_STATE.currentProvince) renderProvinceMap(APP_STATE.currentProvince.full, true);
+          }
+        }, 180);
+      });
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
+      if (window.lucide) lucide.createIcons();
+      renderSelectableTagGrid("regTagGrid", APP_STATE.regSelectedTags, "regTagCount");
+      bindEvents();
+
+      try {
+        const saved = localStorage.getItem("zhiyou_current_user");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          if (parsed && parsed.username && MOCK_STORE.users[parsed.username]) {
+            APP_STATE.user = MOCK_STORE.users[parsed.username];
+          }
+        }
+      } catch (e) {}
+
+      await refreshUserWeightsAndUI();
+    });
+  </script>
+</body>
+</html>
