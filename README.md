@@ -16,19 +16,27 @@
 | `scripts/` | 角色 1 | 一键调度与初始化脚本 | 空，待填充 |
 | `docs/` | 全员 | 契约文档与 GB/T 8567-2006 规范文档 | 已放契约 |
 
+## 远端仓库
+
+**https://github.com/LJQ12310208/spark-tourism-recsys**
+克隆前需由角色 1 在 GitHub `Settings → Collaborators` 中邀请为 Write 权限并接受邀请。
+
 ## 必读契约（动手前先看）
 
+0. [组员上手指南](docs/03-组员上手指南.md) —— 安装、克隆、分支、每日流程与常见问题
 1. [团队协作与分支规范](docs/00-团队协作与分支规范.md)
 2. [前后端接口协议](docs/01-前后端接口协议.md) —— 后端照此实现，前端照此调用
 3. [数据库表契约](docs/02-数据库表契约.md) —— ETL、算法、后端共用
 4. [OpenAPI 3.0 机器可读契约](docs/api-contract.yaml) —— 可导入 Apifox / Postman / Swagger 生成 Mock
 
-## 快速开始（首次克隆后）
+## 快速开始（组员首次使用）
 
 ```bash
+git clone https://github.com/LJQ12310208/spark-tourism-recsys.git
+cd spark-tourism-recsys
 git checkout dev
-cp .env.example .env          # 填写本机 MySQL 密码等
-python -m pip install -r backend/requirements.txt   # 待角色 4 提供
+git checkout -b feature/roleN-xxx   # N 换成自己的角色编号 2~5
+cp .env.example .env                # 填写本机 MySQL 密码等
 ```
 
 ## 对接原则
