@@ -41,8 +41,8 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 | PUT /user/profile | 提交 prefer_tags，可附预算档和季节。保留所有历史，返回更新后的画像 |
 | GET /spots | 可选 province、city、level、max_price、min_rating、season、keyword、page、size。默认每页 20，最多 100 |
 | GET /spots/{spot_id} | 公开详情。带登录凭证时附上本人的 is_favorite、user_rating。GET 不记录浏览 |
-| POST /behavior | 登录后依次按 [行为样例](samples/actions_1.json) 单条提交。仅 rate 传 1～5 整数 rating。返回当前收藏状态和个人评分 |
-| GET /recommend/{user_id} | 本人访问。可选 province、city、max_price、limit（默认 10，范围 1～50）。返回 [weights 与 items](samples/recommend_1.json) |
+| POST /behavior | 登录后依次按 [行为样例](../tests/fixtures/recommender/actions_1.json) 单条提交。仅 rate 传 1～5 整数 rating。返回当前收藏状态和个人评分 |
+| GET /recommend/{user_id} | 本人访问。可选 province、city、max_price、season，默认 10 条。条数使用 limit（1～50）或仓库协议的 size（1～20），两者不能同时传。返回 [weights 与 items](../tests/fixtures/recommender/recommend_1.json) |
 | GET /dashboard/user-radar/{user_id} | 本人访问，返回五维 dimensions |
 | GET /dashboard/china-map、city-top、price-rating、wordcloud、sentiment | 各路径均以 /dashboard/ 开头。城市榜、词云可传 limit，词云可传 province |
 | GET /health | 数据库连通性与服务时间 |
@@ -55,28 +55,30 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 
 详情成功后由前端上报一次 view。服务端从令牌确定用户，从数据库读取标签，写入服务端时间。收藏与评分各取最新记录，同一秒按行为 ID 决定先后。最近 15 个不同景点仅影响浏览权重。筛选只作用于候选，未指定价格上限时请省略 max_price，0 表示免费。省市名称按库中值精确匹配。
 
-## 与仓库 v1 协议的差异
+## v3.1 推荐与 v1 接口差异
 
-- 推荐和交互以《后端任务单 v3》、[算法文件](recommender.py)及样例为准。注册要求初选标签，增加 GET 画像与 unfav。推荐按当前权重计算，不查 ALS，不排除收藏，不用热门结果填充空列表。个人接口在演示模式下也需要令牌。
+- 推荐、画像和雷达直接调用 [组内算法](../spark_jobs/recommender.py)。注册要求初选标签，支持 GET 画像与 unfav。旧标签“人文古迹”统一映射为“历史古迹”。个人接口在演示模式下也需要令牌。
+- 个人评分贡献为星数减 3。打 1～2 星暂停该景点的浏览和收藏加分，保留收藏状态与浏览名额。改为 3～5 星后恢复。所有景点反馈贡献的绝对值合计最多 6，超出时按比例缩放。类别权重下限为 0.5。
+- 推荐按 [v3.1 样例](../tests/fixtures/recommender/recommend_1_feedback.json) 返回百分制分数、分项、理由和原始排序。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
 - 当前 frontend/index.html 仍使用 MOCK_STORE。前端同学需将模拟请求替换为上述 API，保存 token 并随请求发送，注册密码下限需从 4 位同步到 6 位。
-- 旧大屏保留五个轴，六类原始权重请读取画像或推荐。雷达前三轴按最高兴趣权重归一到 100，人文古迹取历史、博物两者较大值。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
+- 旧大屏保留五个轴，六类原始权重请读取画像或推荐。雷达前三轴按 100 × 权重 ÷ max(2, 最高兴趣权重) 展示，人文古迹取历史、博物两者较大值。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
 - 演示地图使用独立的 30 个虚构点位，仅用于测试渲染，不对应详情库。演示词云、情感、城市榜也使用模拟统计。
 
 ## 切换到 MySQL 8
 
 1. 在仓库根目录复制 .env.example 为 .env，填写 MYSQL_HOST、MYSQL_PORT、MYSQL_DB、MYSQL_USER、MYSQL_PASSWORD。增加 BACKEND_MODE=mysql，JWT_SECRET 设为独立随机值（可用 `python -c "import secrets;print(secrets.token_hex(32))"` 生成）。不要提交 .env。
 2. 使用已建好的 utf8mb4 数据库。仅在新库缺少核心表时执行 `.\.venv\Scripts\python.exe -m backend.app --init-db`，创建 sys_user、dim_scenic_spot、fact_user_behavior。已有表不会自动升级。旧表需要支持 unfav 与用户 ID 自增，见 [迁移脚本](upgrade_behavior.sql)。
-3. 真实景点由数仓同学导入，spot_id 为主键，tags 用英文逗号分隔。推荐至少需要 [七列字段](samples/spots.csv)，完整检索和大屏还需仓库契约中的扩展字段与五张 ADS 表。缺表返回 503，不回退到虚构数据。
+3. 真实景点由数仓同学导入，spot_id 为主键，tags 用英文逗号分隔。基础推荐需要 [七列字段](../tests/fixtures/recommender/spots.csv)，季节筛选还需 suggested_season，完整检索和大屏还需仓库契约中的扩展字段与五张 ADS 表。缺表返回 503，不回退到虚构数据。
 4. 模拟日志独立存放。新建 MySQL 用户从 100000001 开始，低号段保留给旧模拟用户。如果切换前已有一批纯模拟日志，可以将最后一条模拟日志 ID 写入 BEHAVIOR_AFTER_ID，之后只读取更大 ID。若真实日志与模拟日志交错，需先由数据方分离来源，不能使用单一边界。
 5. 按快速启动的最后一行启动。MySQL 下公共大屏默认需登录，设置 DEMO_MODE=true 可放开公共统计。个人数据仍校验本人。
 
 ## 验收记录
 
 ```powershell
-.\.venv\Scripts\python.exe -B -m unittest -v backend.test_api backend.test_recommender
+.\.venv\Scripts\python.exe -B -m unittest discover -v
 ```
 
-本地 Python 3.12 下 12 项算法测试、9 组 SQLite 接口测试通过。同一组接口测试还在独立 MySQL 8.0.44 实例中使用样例数据和临时 ADS 表通过。实际 HTTP 登录并筛选 50 元以内的景点，demo1 初始返回 101、103、106、107、108、109。
+本地 Python 3.12 下 18 项算法测试、12 组 SQLite 接口测试通过。同一组接口测试还在独立 MySQL 8.0.44 实例中使用样例数据和临时 ADS 表通过。筛选 50 元以内的景点，demo1 初始返回 101、103、106、107、108、109。
 
 | 顺序操作 | 历史古迹权重 | 博物展览权重 |
 | --- | ---: | ---: |
@@ -84,8 +86,8 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 | 浏览 107 | 1.5 | 1.5 |
 | 浏览 111 | 1.5 | 2 |
 | 收藏 107 | 2.5 | 3 |
-| 评分 5 星 | 3.75 | 4.25 |
-| 改成 2 星 | 3 | 3.5 |
-| 取消收藏 | 2 | 2.5 |
+| 评分 5 星 | 3.5 | 4 |
+| 改成 2 星 | 0.5 | 1 |
+| 取消收藏 | 0.5 | 1 |
 
 测试同时覆盖重复行为、同秒排序、窗口淘汰和重看、用户隔离、旧日志边界、越权、免费与未知价格、无效评分和空列表。尚未连接小组真实数据或通过前端页面联调。

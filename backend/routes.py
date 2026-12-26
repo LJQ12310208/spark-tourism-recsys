@@ -5,12 +5,13 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from spark_jobs.recommender import interest_weights, recommend
+
 from .database import events, spots, users
 from .history import snapshot, split_tags, spot_state
 from .http_utils import (
     auth_response, body, check_keys, current_user, number, ok, profile_values, record, require_owner,
 )
-from .recommender import interest_weights, recommend
 
 api = Blueprint("api", __name__, url_prefix="/api")
 
@@ -107,6 +108,9 @@ def location_filters():
 def as_spot(row):
     data = record(row)
     data["tags"] = split_tags(data.get("tags"))
+    rating = data.get("rating")
+    if rating is not None and not 0 <= rating <= 5:
+        data["rating"] = None
     return data
 
 
@@ -193,10 +197,15 @@ def recommendations(user_id):
     with engine().connect() as db:
         user = current_user(db)
         require_owner(user, user_id)
-        check_keys(request.args, ("province", "city", "max_price", "limit"))
-        limit = number("limit", 10, 50)
+        check_keys(request.args, ("province", "city", "max_price", "limit", "size", "season"))
+        if "size" in request.args and "limit" in request.args:
+            abort(400, "请只使用 size 或 limit 指定推荐条数")
+        limit = number("size", 10, 20) if "size" in request.args else number("limit", 10, 50)
         tags = preferences(user)
         filters = location_filters()
+        season = request.args.get("season", "").strip()
+        if season and season != "不限":
+            filters.append(spots.c.suggested_season.contains(season, autoescape=True))
         views, feedback = snapshot(db, user_id)
         s = spots.c
         # 维表以 spot_id 为主键。筛选不影响历史，也不在打分前截断候选。

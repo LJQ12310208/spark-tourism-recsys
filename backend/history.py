@@ -2,12 +2,20 @@
 from flask import current_app, has_app_context
 from sqlalchemy import case, func, or_, select
 
+from spark_jobs.recommender import HISTORY_SIZE, valid_tags
+
 from .database import events, spots
-from .recommender import HISTORY_SIZE, valid_tags
+
+TAG_ALIASES = {"人文古迹": "历史古迹"}
+
+
+def normalize_tags(tags):
+    return [TAG_ALIASES.get(t, t) if isinstance(t, str) else t for t in tags]
 
 
 def split_tags(value):
-    return list(dict.fromkeys(t.strip() for t in (value or "").split(",") if t.strip()))
+    tags = normalize_tags(t.strip() for t in (value or "").split(",") if t.strip())
+    return list(dict.fromkeys(tags))
 
 
 def snapshot(db, uid, spot_id=None):

@@ -7,9 +7,10 @@ import jwt
 from flask import abort, current_app, jsonify, request
 from sqlalchemy import select
 
+from spark_jobs.recommender import TAGS
+
 from .database import users
-from .history import split_tags
-from .recommender import TAGS
+from .history import normalize_tags, split_tags
 
 
 def ok(data):
@@ -51,6 +52,8 @@ def number(name, default, maximum, integer=True):
 
 def profile_values(obj):
     tags = obj.get("prefer_tags")
+    if isinstance(tags, list):
+        tags = normalize_tags(tags)
     if (not isinstance(tags, list) or not 2 <= len(tags) <= 3 or
             any(t not in TAGS for t in tags) or len(set(tags)) != len(tags)):
         abort(400, "请选择 2～3 个不同的标准兴趣标签")

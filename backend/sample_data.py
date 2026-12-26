@@ -8,7 +8,7 @@ from werkzeug.security import generate_password_hash
 
 from .database import schema, spots, users
 
-SAMPLES = Path(__file__).parent / "samples"
+SAMPLES = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recommender"
 
 
 def load_spots(filename="spots.csv"):

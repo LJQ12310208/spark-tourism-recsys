@@ -4,10 +4,11 @@ from datetime import datetime
 from flask import Blueprint, current_app, request
 from sqlalchemy import select, text
 
+from spark_jobs.recommender import interest_weights
+
 from .database import spots
 from .history import snapshot
 from .http_utils import current_user, number, ok, record, require_owner
-from .recommender import interest_weights
 from .routes import engine, preferences
 
 dashboard = Blueprint("dashboard", __name__, url_prefix="/api/dashboard")
@@ -138,7 +139,7 @@ def radar(user_id):
                              .where(spots.c.spot_id.in_(ids))).all() if ids else []
     prices = [r.price for r in metrics if r.price is not None]
     sales = [r.sales for r in metrics if r.sales is not None]
-    peak = max(weights.values())
+    peak = max(2, max(weights.values()))
     values = {
         "自然风光": round(100 * weights["自然风光"] / peak),
         "人文古迹": round(100 * max(weights["历史古迹"], weights["博物展览"]) / peak),
