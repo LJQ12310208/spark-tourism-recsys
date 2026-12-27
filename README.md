@@ -2,14 +2,20 @@
 
 五人小组 7 天实训项目。本仓库为**全组共享对接骨架**：代码目录保持为空，各成员在约定目录内开发并按分支规范合入，所有跨模块对接以 `docs/` 下的契约为准。
 
+## 景点数据下载与入库
+
+[下载核心包](https://github.com/LJQ12310208/spark-tourism-recsys/releases/download/role2-data-20261227/tourism-core.zip) · [查看全部数据](https://github.com/LJQ12310208/spark-tourism-recsys/releases/tag/role2-data-20261227) · [入库与复现指南](docs/05-role2-data.md)
+
+提供 109,147 条景点记录、101,362 条推荐候选和 6,599 条福建景点。首次联调只需核心包。
+
 ## 目录与责任人
 
 | 目录 | 责任人 | 用途 | 当前状态 |
 |---|---|---|---|
 | `docker/` | 角色 1（项目经理兼架构师） | Docker Compose 与环境配置 | 空，待填充 |
-| `data/raw/` | 角色 2（Spark ETL 与数仓） | 原始 CSV（大文件不入库） | 空，待填充 |
-| `data/parquet/` | 角色 2 | DWD 层 Parquet 产物 | 空，待填充 |
-| `spark_jobs/` | 角色 2 / 角色 3 | ETL、ADS 统计、ALS、冷启动、性能对比脚本 | 空，待填充 |
+| `data/raw/` | 角色 2（Spark ETL 与数仓） | 原始 CSV（大文件不入库） | 见数据发布页 |
+| `data/parquet/` | 角色 2 | DWD 层 Parquet 产物 | 见核心包 |
+| `spark_jobs/` | 角色 2 / 角色 3 | ETL、ADS 统计、ALS、冷启动、性能对比脚本 | [角色 2 采集与清洗](spark_jobs/role2/) |
 | `backend/` | 角色 4（后端） | Flask REST API | 空，待填充 |
 | `frontend/` | 角色 5（前端与可视化） | Vue3 页面与 ECharts 大屏 | 空，待填充 |
 | `tests/` | 角色 5 | 测试用例与接口测试脚本 | 空，待填充 |

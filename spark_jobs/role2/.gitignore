@@ -1,0 +1,7 @@
+/raw/
+/work/
+/成果/
+*.zip
+*.pbf
+*.part
+*.sha256
