@@ -27,27 +27,30 @@ def commons_photo(filename):
     # Commons 以文件名的 MD5 前缀作为目录名。
     prefix = hashlib.md5(name.encode(), usedforsecurity=False).hexdigest()[:2]
     escaped = quote(name, safe="")
-    base = f"https://upload.wikimedia.org/wikipedia/commons/thumb/{prefix[0]}/{prefix}"
+    base = f"https://thumb.wikimedia.org/wikipedia/commons/thumb/{prefix[0]}/{prefix}"
     return (f"{base}/{escaped}/500px-{escaped}",
             "https://commons.wikimedia.org/wiki/File:" + escaped)
 
 
-def load_photos():
+def load_photos(filename="spot_photos.csv"):
     photos = {}
-    with Path(__file__).with_name("spot_photos.csv").open(encoding="utf-8-sig", newline="") as f:
+    with Path(__file__).with_name(filename).open(encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             image = row["image"]
-            url, credit = commons_photo(image) if row["source"].startswith("QID:") else (photo_url(image), None)
+            url, credit = commons_photo(image) if row["source"].startswith(("QID:", "zhwiki:")) else (photo_url(image), None)
             photos[int(row["spot_id"])] = row["spot_name"], url, credit
     return photos
 
 
 PHOTOS = load_photos()
+WIKI_PHOTOS = load_photos("wikipedia_photos.csv")
 
 
-def enrich_photo(spot):
+def enrich_photo(spot, *, use_wikipedia=True):
     spot["img_url"] = photo_url(spot.get("img_url"))
     extra = PHOTOS.get(spot["spot_id"])
+    if not extra and use_wikipedia:
+        extra = WIKI_PHOTOS.get(spot["spot_id"])
     if extra and extra[0] == spot["spot_name"]:
         _, url, credit = extra
         if not spot["img_url"]:

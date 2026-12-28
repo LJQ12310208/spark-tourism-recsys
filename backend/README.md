@@ -68,7 +68,7 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 
 - 推荐、画像和雷达直接调用 [组内算法](../spark_jobs/recommender.py)。注册要求初选标签，支持 GET 画像与 unfav。旧标签“人文古迹”统一映射为“历史古迹”。个人接口在演示模式下也需要令牌。
 - 个人评分贡献为星数减 3。打 1～2 星暂停该景点的浏览和收藏加分，保留收藏状态与浏览名额。改为 3～5 星后恢复。所有景点反馈贡献的绝对值合计最多 6，超出时按比例缩放。类别权重下限为 0.5。
-- 推荐按 [v3.1 样例](../tests/fixtures/recommender/recommend_1_feedback.json) 返回百分制分数、分项、理由和原始排序。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
+- 推荐按 [v3.1 样例](../tests/fixtures/recommender/recommend_1_feedback.json) 返回百分制分数、分项和理由。默认按实景优先选取不同目的地，再按分数排序。explore 与 recommend 接口可传 prefer_photos=0 关闭实景优先。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
 - 旧大屏保留五个轴，六类原始权重请读取画像或推荐。雷达前三轴按 100 × 权重 ÷ max(2, 最高兴趣权重) 展示，人文古迹取历史、博物两者较大值。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
 - 演示模式下，首页推荐与详情使用同一批样例景点。大屏的 china-map、词云、情感、城市榜接口使用独立的模拟统计。
 
@@ -99,3 +99,15 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 | 取消收藏 | 0.5 | 1 |
 
 测试同时覆盖重复行为、同秒排序、窗口淘汰和重看、用户隔离、旧日志边界、越权、免费与未知价格、无效评分和空列表。另在本机 MySQL 上通过 Chrome 验证注册、登录、画像修改、浏览、收藏、改分与刷新回读，并核对首页前 12 条推荐与推荐接口一致。
+
+## 景点照片补充表
+
+服务启动时加载 spot_photos.csv 和 wikipedia_photos.csv，按景点编号与名称核对。无需更改 MySQL 表。新增照片使用 [中文维基百科数据库快照](https://dumps.wikimedia.org/zhwiki/) 的公开配图文件名，结合 © OpenStreetMap contributors 的实体链接、距离或城市边界筛选。source 中 zhwiki 后的数字是页面编号，可通过 https://zh.wikipedia.org/?curid=153378 这类链接复核。详情页的 img_credit 指向 Wikimedia Commons 文件页，作者与许可按各文件页标注。清单只保存元数据，照片需联网加载。自动匹配仍可能有误。
+
+离线重建时安装 shapely 与 opencc-python-reimplemented，准备采集目录（含成果、work、raw/areas）和同一批次的 zhwiki 数据库快照。将 geo_tags、page_props 和 page 的 SQL 压缩包依次命名为 zh-geo_tags.gz、zh-page_props.gz 和 zh-page.gz，放入单独的快照目录。在项目根目录运行以下命令。
+
+```powershell
+python -m scripts.match_wikipedia <采集目录> <快照目录>
+```
+
+脚本生成补充表和快照目录下的 zh-review.csv。复核表末列非负值表示距离（公里），-1 表示城市边界匹配，-2 表示 OSM 实体链接，-3 表示条目或照片名称包含城市证据。不同快照请用不同目录，避免复用旧缓存。
