@@ -5,7 +5,7 @@ import secrets
 from pathlib import Path
 
 from dotenv import load_dotenv
-from flask import Flask, jsonify
+from flask import Flask, jsonify, request, send_from_directory
 from flask_cors import CORS
 from sqlalchemy.exc import SQLAlchemyError
 from werkzeug.exceptions import HTTPException
@@ -13,6 +13,7 @@ from werkzeug.exceptions import HTTPException
 from .database import make_engine, mysql_url, schema
 from .routes import api
 from .dashboard import dashboard
+from .explore import Catalog, explore
 from .sample_data import init_demo
 
 ROOT = Path(__file__).resolve().parent
@@ -55,6 +56,37 @@ def create_app(config=None):
     CORS(app, resources={r"/api/.*": {"origins": app.config["FRONTEND_ORIGIN"]}})
     app.register_blueprint(api)
     app.register_blueprint(dashboard)
+    app.extensions["spot_catalog"] = Catalog()
+    app.register_blueprint(explore)
+
+    @app.after_request
+    def prevent_personal_cache(response):
+        if request.path.startswith("/api/"):
+            response.headers["Cache-Control"] = "no-store"
+        return response
+
+    # 主站与 MySQL 地图预览共用登录组件。只公开指定的前端文件。
+    @app.get("/")
+    @app.get("/index.html")
+    def frontend():
+        return send_from_directory(ROOT.parent / "frontend", "index.html")
+
+    @app.get("/auth.js")
+    def auth_script():
+        return send_from_directory(ROOT.parent / "frontend", "auth.js", mimetype="text/javascript")
+
+    @app.get("/d3.min.js")
+    def d3():
+        return send_from_directory(ROOT.parent / "frontend", "d3.min.js", mimetype="text/javascript")
+
+    @app.get("/landscape.jpg")
+    def backdrop():
+        return send_from_directory(ROOT.parent / "frontend", "landscape.jpg", mimetype="image/jpeg")
+
+    @app.get("/auth.css")
+    def auth_style():
+        # 部分 Windows 环境会将 .css 识别为 application/x-css，浏览器会忽略样式。
+        return send_from_directory(ROOT.parent / "frontend", "auth.css", mimetype="text/css")
 
     @app.errorhandler(HTTPException)
     def invalid(exc):

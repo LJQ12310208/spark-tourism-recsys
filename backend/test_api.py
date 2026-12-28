@@ -44,6 +44,100 @@ class ApiTests(unittest.TestCase):
     def act(self, action, sid=107, **kwargs):
         return self.call("behavior", "POST", dict(behavior_type=action, spot_id=sid, **kwargs))
 
+    def test_login_page_assets(self):
+        for path, mime in (("/", "text/html"), ("/index.html", "text/html"),
+                           ("/auth.js", "text/javascript"), ("/auth.css", "text/css"),
+                           ("/d3.min.js", "text/javascript"), ("/landscape.jpg", "image/jpeg")):
+            with self.client.get(path) as response:
+                self.assertEqual(response.status_code, 200)
+                self.assertEqual(response.mimetype, mime)
+                if path == "/index.html":
+                    self.assertIn(b"./auth.js", response.data)
+                    self.assertIn(b"./auth.css", response.data)
+                    self.assertNotIn(b"MOCK_STORE", response.data)
+                    self.assertNotIn(b"runRecommendEngine", response.data)
+
+    def test_register_explore_relogin(self):
+        credentials = dict(username="map_user", password="maptest123")
+        tags = ["历史古迹", "博物展览"]
+        user = self.call("auth/register", "POST", dict(credentials, prefer_tags=tags), None)
+        uid = user["user_id"]
+        self.headers[uid] = {"Authorization": "Bearer " + user["token"]}
+        initial = self.call("explore", uid=uid)
+        self.assertEqual(initial["weights"], self.call("user/profile", uid=uid)["weights"])
+        self.assertEqual(initial["items"][0]["spot_id"], 110)
+        for action in sample("actions_1")[:4]:
+            self.call("behavior", "POST", action, uid)
+        login = self.call("auth/login", "POST", credentials, None)
+        self.headers[uid] = {"Authorization": "Bearer " + login["token"]}
+        page = self.call("explore", uid=uid)
+        self.assertEqual((page["view_count"], page["fav_count"]), (2, 1))
+        ranking = self.call(f"recommend/{uid}?limit=12", uid=uid)
+        self.assertEqual(page["weights"], ranking["weights"])
+        for item, expected in zip(page["items"], ranking["items"], strict=True):
+            self.assertEqual({k: item[k] for k in expected}, expected)
+        self.assertEqual(self.call("explore", uid=None)["fav_count"], 0)
+        self.assertEqual(self.call("explore", uid=2)["view_count"], 0)
+        self.call("user/profile", "PUT", {"prefer_tags": ["自然风光", "亲子游乐"]}, uid)
+        self.assertEqual(self.call("explore", uid=uid)["weights"],
+                         self.call("user/profile", uid=uid)["weights"])
+
+    def test_explore_filters_and_feedback(self):
+        self.act("fav")
+        self.act("rate", rating=2)
+        results = self.call("explore?province=江苏&tag=历史古迹")
+        self.assertEqual(set(results["regions"]), {"南京"})
+        spot = next(row for row in results["items"] if row["spot_id"] == 107)
+        self.assertTrue(spot["is_favorite"])
+        self.assertEqual(spot["user_rating"], 2)
+        detail = self.call("explore?spot_id=107")
+        self.assertEqual(detail["items"][0]["pred_score"], spot["pred_score"])
+        free = self.call("explore?max_price=0")
+        self.assertEqual({r["spot_id"] for r in free["items"]}, {103, 108})
+        self.assertEqual(free["weights"], detail["weights"])
+        self.call("explore?user_id=2", status=400)
+        self.call("explore?tag=未知", status=400)
+        self.call("explore?spot_id=999", status=404)
+        self.headers[1] = {"Authorization": "Bearer invalid"}
+        self.call("explore", status=401)
+
+    def test_photos_and_destination_groups(self):
+        def row(sid, name, image=None, rating=5, city="南平市", price=10):
+            return dict(spot_id=sid, spot_name=name, province="福建省", city=city,
+                        tags="自然风光", rating=rating, img_url=image, price=price)
+
+        url = "https://example.org/forest.jpg"
+        other = "https://example.org/park.jpg"
+        with self.db.begin() as db:
+            db.execute(spots.insert(), [
+                row(220662952, "武夷山"), row(1963556557, "武夷山国家公园", other, price=0),
+                row(301, "武夷山国家森林公园", url, 4),
+                row(302, "武夷山国家公园1号风景道", None, 3),
+                row(303, "武夷山", url, city="另一市"),
+                row(304, "天游峰景区", url), row(305, "天游峰", url),
+                row(306, "无照片", "javascript:alert(1)"),
+            ])
+        query = "?province=福建省"
+        page = self.call("explore" + query)
+        city = page["regions"]["南平市"]
+        self.assertEqual(len(city), 5)
+        self.assertEqual(len(page["items"]), 6)
+        self.assertEqual([s["rank_no"] for s in city], list(range(1, 6)))
+        wuyi = next(s for s in city if s["spot_id"] == 220662952)
+        self.assertIn("qunarzz.com", wuyi["img_url"])
+        self.assertEqual(self.call("spots/220662952")["img_url"], wuyi["img_url"])
+        self.assertEqual(self.call("spots/1963556557")["img_url"], other)
+        self.assertIsNone(self.call("spots/306")["img_url"])
+        self.assertEqual(self.call("explore" + query + "&max_price=0")["items"][0]["spot_id"], 1963556557)
+        path = "recommend/1" + query + "&city=南平市&limit=3"
+        with_images = self.call(path)["items"]
+        self.assertTrue(all(s.get("img_url") for s in with_images))
+        self.assertEqual(len(with_images), 3)
+        self.assertEqual(with_images[-1]["spot_id"], 301)
+        self.assertIn(306, [s["spot_id"] for s in self.call(path + "&prefer_photos=0")["items"]])
+        self.call("explore?prefer_photos=2", status=400)
+        self.call("recommend/1?prefer_photos=abc", status=400)
+
     def test_recommend_examples(self):
         self.assertEqual(self.call("recommend/1"), sample("recommend_1")["data"])
         self.assertEqual(self.call("recommend/1?max_price=50"), sample("recommend_1_max50")["data"])

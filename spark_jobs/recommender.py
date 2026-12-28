@@ -1,5 +1,7 @@
 """后端传入当前用户的浏览、有效收藏和最新评分，以及筛选后的候选景点。"""
 
+import re
+
 TAGS = ("自然风光", "历史古迹", "博物展览", "亲子游乐", "休闲度假", "城市观光")
 HISTORY_SIZE = 15
 FAVORITE_BONUS = 2
@@ -67,7 +69,48 @@ def interest_weights(prefer_tags, recent_views, feedback=()):
     return {tag: round(max(MIN_WEIGHT, weights[tag] + history[tag]), 4) for tag in TAGS}
 
 
-def recommend(prefer_tags, recent_views, spots, limit=10, *, feedback=()):
+_SUFFIX = re.compile(r"(?<=..)(国家级风景名胜区|风景名胜区|风景旅游区|旅游风景区|旅游景区|旅游区|风景区|景区)$")
+
+
+def destination_key(spot):
+    """仅用于推荐展示。同名异地、线路、子景点和普通公园保留各自编号。"""
+    province, city = spot.get("province"), spot.get("city")
+    name = spot.get("spot_name")
+    if not (province and city and name):
+        return spot["spot_id"]
+    name = _SUFFIX.sub("", name.strip())
+    if province in ("福建省", "福建") and city in ("南平市", "南平"):
+        name = {"武夷山国家公园": "武夷山", "武夷山公园": "武夷山",
+                "武夷山自遊小镇": "武夷山自游小镇",
+                "福建武夷山国家级自然保护区": "武夷山国家级自然保护区"}.get(name, name)
+    return province, city, name
+
+
+def select_destinations(items, limit, prefer_photos):
+    def by_score(s):
+        return (-s["pred_score"], s["rating"] is None, -(s["rating"] or 0), s["spot_id"])
+
+    # 先选出不重复的目的地，再按原分数展示。照片不会增加兴趣分或口碑分。
+    items.sort(key=by_score)
+    if prefer_photos:
+        items.sort(key=lambda s: not s.get("img_url"))
+    selected, seen = [], set()
+    for item in items:
+        key = destination_key(item)
+        if key in seen:
+            continue
+        seen.add(key)
+        selected.append(item)
+        if len(selected) == limit:
+            break
+    if prefer_photos:
+        selected.sort(key=by_score)
+    for rank, item in enumerate(selected, 1):
+        item["rank_no"] = rank
+    return selected
+
+
+def recommend(prefer_tags, recent_views, spots, limit=10, *, feedback=(), prefer_photos=False):
     if not 1 <= limit <= 50:
         raise ValueError("limit 应在 1～50 之间")
     weights = interest_weights(prefer_tags, recent_views, feedback)
@@ -89,9 +132,4 @@ def recommend(prefer_tags, recent_views, spots, limit=10, *, feedback=()):
             "score_detail": {"interest": interest, "rating": rating},
             "rec_reason": f"{reason}｜兴趣 {interest:g} 分，口碑 {rating:g} 分",
         })
-    items.sort(key=lambda s: (-s["pred_score"], s["rating"] is None,
-                              -(s["rating"] or 0), s["spot_id"]))
-    items = items[:limit]
-    for rank, item in enumerate(items, 1):
-        item["rank_no"] = rank
-    return {"weights": weights, "items": items}
+    return {"weights": weights, "items": select_destinations(items, limit, prefer_photos)}

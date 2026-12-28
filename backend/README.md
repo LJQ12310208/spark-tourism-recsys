@@ -1,18 +1,26 @@
 # 智游推荐 · 后端联调
 
-在仓库根目录执行命令。默认使用 SQLite 与联调包的 12 条虚构景点，首次启动自动创建演示账号。真实 MySQL 模式不会导入样例。
+在仓库根目录执行命令。Windows 启动入口默认连接本机 MySQL，不导入样例。演示模式使用独立的 SQLite 数据库。
 
 ## Windows 快速启动
 
-已配置虚拟环境的电脑只需运行最后一行。
+已经装好依赖的电脑可以双击 [启动智游.cmd](../启动智游.cmd)。首次使用时先安装依赖。
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r backend/requirements.txt
-.\.venv\Scripts\python.exe -m backend.app
+.\启动智游.cmd
 ```
 
-打开 [健康检查](http://127.0.0.1:5000/api/health)。按 Ctrl+C 停止服务。演示数据保存在本机 `backend/instance/demo.db`，重启后保留。默认演示令牌在重启后失效，需重新登录。
+启动入口会打开 [登录与注册](http://127.0.0.1:5010/?showLogin=1)，可用 [健康检查](http://127.0.0.1:5010/api/health) 查看数据库连接。若本地已有可用的智游服务则直接复用。首次连接已有 MySQL 库时，未配置密码会在本机窗口提示输入数据库账号和密码，密码不会回显或写入文件。没有配置固定 JWT_SECRET 时，重启服务后需重新登录。按 Ctrl+C 停止新启动的服务。
+
+网页使用智游账号。注册时确认密码并选择 2～3 个兴趣标签，成功后自动登录。再次登录时向右拖动滑块，也可以聚焦滑块后按回车。滑块只用于前端交互，账号密码由 Flask 校验。默认在当前标签页保留令牌，勾选“记住我”后可跨会话恢复，最长 24 小时。点击右上角用户名可退出。
+
+请通过 HTTP 访问，直接双击 HTML 无法连接登录接口。登录后，兴趣、浏览、收藏与评分由后端保存到当前数据库，地图与推荐列表使用同一套组内算法。
+
+### 独立演示
+
+运行 `.\启动智游.cmd mock` 打开 [演示页面](http://127.0.0.1:5012/)。首次启动导入 12 条虚构景点和以下演示账号，数据保存在 `backend/instance/demo.db`。直接执行 `python -m backend.app` 时，数据源由 BACKEND_MODE 决定，未配置时使用演示模式，端口默认 5000。
 
 | 演示账号 | 密码 | 初选标签 | 无历史时的推荐第一名 |
 | --- | --- | --- | --- |
@@ -22,7 +30,7 @@ python -m venv .venv
 另开一个 PowerShell 窗口，登录后查询不超过 50 元的景点。
 
 ```powershell
-$api = 'http://127.0.0.1:5000/api'
+$api = 'http://127.0.0.1:5012/api'
 $login = Invoke-RestMethod "$api/auth/login" -Method Post -ContentType 'application/json' -Body '{"username":"demo1","password":"123456"}'
 $headers = @{Authorization = "Bearer $($login.data.token)"}
 $result = Invoke-RestMethod "$api/recommend/1?max_price=50" -Headers $headers
@@ -31,12 +39,13 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 
 ## 前端对接
 
-根路径为 `http://127.0.0.1:5000/api`。请求体用 JSON，成功返回 `{"code":200,"msg":"success","data":...}`。失败时 HTTP 状态码与 code 一致，data 为 null。400 参数错误、401 需登录、403 越权、404 资源不存在、503 数据库不可用。登录后携带 `Authorization: Bearer <token>`，令牌有效期 24 小时。前端开发源通过根目录 .env 的 FRONTEND_ORIGIN 设置，默认 http://127.0.0.1:5173 。
+根路径为当前站点的 `/api`。请求体用 JSON，成功返回 `{"code":200,"msg":"success","data":...}`。失败时 HTTP 状态码与 code 一致，data 为 null。400 参数错误、401 需登录、403 越权、404 资源不存在、503 数据库不可用。登录后携带 `Authorization: Bearer <token>`，令牌有效期 24 小时。双击启动时前后端同源。单独运行 backend.app 时，前端开发源通过根目录 .env 的 FRONTEND_ORIGIN 设置，默认 http://127.0.0.1:5173 。
 
 | 方法与路径 | 参数和结果 |
 | --- | --- |
 | POST /auth/register | username 为 3～32 个字符，password 为 6～256 个字符，prefer_tags 必填。可选 budget_level、prefer_season。返回 user_id、username、prefer_tags、token |
 | POST /auth/login | username、password，返回与注册相同 |
+| GET /explore | 可选 province、tag、max_price。一次返回总榜、分地区榜单、当前权重与统计，各榜最多 12 条。单独传 spot_id 可查询单个景点的推荐分。游客默认使用自然风光、历史古迹，登录后按本人画像和反馈计算 |
 | GET /user/profile | 读取本人画像与当前六类 weights |
 | PUT /user/profile | 提交 prefer_tags，可附预算档和季节。保留所有历史，返回更新后的画像 |
 | GET /spots | 可选 province、city、level、max_price、min_rating、season、keyword、page、size。默认每页 20，最多 100 |
@@ -60,9 +69,8 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 - 推荐、画像和雷达直接调用 [组内算法](../spark_jobs/recommender.py)。注册要求初选标签，支持 GET 画像与 unfav。旧标签“人文古迹”统一映射为“历史古迹”。个人接口在演示模式下也需要令牌。
 - 个人评分贡献为星数减 3。打 1～2 星暂停该景点的浏览和收藏加分，保留收藏状态与浏览名额。改为 3～5 星后恢复。所有景点反馈贡献的绝对值合计最多 6，超出时按比例缩放。类别权重下限为 0.5。
 - 推荐按 [v3.1 样例](../tests/fixtures/recommender/recommend_1_feedback.json) 返回百分制分数、分项、理由和原始排序。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
-- 当前 frontend/index.html 仍使用 MOCK_STORE。前端同学需将模拟请求替换为上述 API，保存 token 并随请求发送，注册密码下限需从 4 位同步到 6 位。
 - 旧大屏保留五个轴，六类原始权重请读取画像或推荐。雷达前三轴按 100 × 权重 ÷ max(2, 最高兴趣权重) 展示，人文古迹取历史、博物两者较大值。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
-- 演示地图使用独立的 30 个虚构点位，仅用于测试渲染，不对应详情库。演示词云、情感、城市榜也使用模拟统计。
+- 演示模式下，首页推荐与详情使用同一批样例景点。大屏的 china-map、词云、情感、城市榜接口使用独立的模拟统计。
 
 ## 切换到 MySQL 8
 
@@ -78,7 +86,7 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 .\.venv\Scripts\python.exe -B -m unittest discover -v
 ```
 
-本地 Python 3.12 下 18 项算法测试、12 组 SQLite 接口测试通过。同一组接口测试还在独立 MySQL 8.0.44 实例中使用样例数据和临时 ADS 表通过。筛选 50 元以内的景点，demo1 初始返回 101、103、106、107、108、109。
+本地 Python 3.12 下 18 项算法测试、15 组 SQLite 接口测试通过。同一组接口测试还在独立 MySQL 8.0.44 实例中使用样例数据和临时 ADS 表通过。筛选 50 元以内的景点，demo1 初始返回 101、103、106、107、108、109。
 
 | 顺序操作 | 历史古迹权重 | 博物展览权重 |
 | --- | ---: | ---: |
@@ -90,4 +98,4 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 | 改成 2 星 | 0.5 | 1 |
 | 取消收藏 | 0.5 | 1 |
 
-测试同时覆盖重复行为、同秒排序、窗口淘汰和重看、用户隔离、旧日志边界、越权、免费与未知价格、无效评分和空列表。尚未连接小组真实数据或通过前端页面联调。
+测试同时覆盖重复行为、同秒排序、窗口淘汰和重看、用户隔离、旧日志边界、越权、免费与未知价格、无效评分和空列表。另在本机 MySQL 上通过 Chrome 验证注册、登录、画像修改、浏览、收藏、改分与刷新回读，并核对首页前 12 条推荐与推荐接口一致。

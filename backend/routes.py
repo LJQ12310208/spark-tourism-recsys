@@ -9,6 +9,7 @@ from spark_jobs.recommender import interest_weights, recommend
 
 from .database import events, spots, users
 from .history import snapshot, split_tags, spot_state
+from .photos import enrich_photo
 from .http_utils import (
     auth_response, body, check_keys, current_user, number, ok, profile_values, record, require_owner,
 )
@@ -24,7 +25,8 @@ def engine():
 def health():
     with engine().connect() as db:
         db.execute(text("SELECT 1"))
-    return ok({"status": "up", "db": "connected", "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
+    return ok({"status": "up", "db": "connected", "mode": current_app.config["MODE"],
+               "time": datetime.now().strftime("%Y-%m-%d %H:%M:%S")})
 
 
 def credentials(obj):
@@ -107,11 +109,19 @@ def location_filters():
 
 def as_spot(row):
     data = record(row)
+    enrich_photo(data)
     data["tags"] = split_tags(data.get("tags"))
     rating = data.get("rating")
     if rating is not None and not 0 <= rating <= 5:
         data["rating"] = None
     return data
+
+
+def prefer_photos():
+    value = request.args.get("prefer_photos", "1")
+    if value not in ("0", "1"):
+        abort(400, "prefer_photos 应为 0 或 1")
+    return value == "1"
 
 
 @api.get("/spots")
@@ -197,7 +207,7 @@ def recommendations(user_id):
     with engine().connect() as db:
         user = current_user(db)
         require_owner(user, user_id)
-        check_keys(request.args, ("province", "city", "max_price", "limit", "size", "season"))
+        check_keys(request.args, ("province", "city", "max_price", "limit", "size", "season", "prefer_photos"))
         if "size" in request.args and "limit" in request.args:
             abort(400, "请只使用 size 或 limit 指定推荐条数")
         limit = number("size", 10, 20) if "size" in request.args else number("limit", 10, 50)
@@ -209,7 +219,11 @@ def recommendations(user_id):
         views, feedback = snapshot(db, user_id)
         s = spots.c
         # 维表以 spot_id 为主键。筛选不影响历史，也不在打分前截断候选。
-        query = select(s.spot_id, s.spot_name, s.province, s.city, s.tags, s.price, s.rating)
+        query = select(s.spot_id, s.spot_name, s.province, s.city, s.tags, s.price, s.rating, s.img_url)
         rows = db.execute(query.where(*filters)).mappings()
-        data = recommend(tags, views, (as_spot(r) for r in rows), limit=limit, feedback=feedback)
+        data = recommend(tags, views, (as_spot(r) for r in rows), limit=limit,
+                         feedback=feedback, prefer_photos=prefer_photos())
+        for item in data["items"]:
+            if not item["img_url"]:
+                del item["img_url"]  # 兼容七列联调样例
     return ok(data)
