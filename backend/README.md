@@ -46,12 +46,12 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 | POST /auth/register | username 为 3～32 个字符，password 为 6～256 个字符，prefer_tags 必填。可选 budget_level、prefer_season。返回 user_id、username、prefer_tags、token |
 | POST /auth/login | username、password，返回与注册相同 |
 | GET /explore | 可选 province、tag、max_price。一次返回总榜、分地区榜单、当前权重与统计，各榜最多 12 条。单独传 spot_id 可查询单个景点的推荐分。游客默认使用自然风光、历史古迹，登录后按本人画像和反馈计算 |
-| GET /user/profile | 读取本人画像与当前六类 weights |
+| GET /user/profile | 读取本人设置的兴趣标签、季节与预算 |
 | PUT /user/profile | 提交 prefer_tags，可附预算档和季节。保留所有历史，返回更新后的画像 |
 | GET /spots | 可选 province、city、level、max_price、min_rating、season、keyword、page、size。默认每页 20，最多 100 |
 | GET /spots/{spot_id} | 公开详情。带登录凭证时附上本人的 is_favorite、user_rating。GET 不记录浏览 |
 | POST /behavior | 登录后依次按 [行为样例](../tests/fixtures/recommender/actions_1.json) 单条提交。仅 rate 传 1～5 整数 rating。返回当前收藏状态和个人评分 |
-| GET /recommend/{user_id} | 本人访问。可选 province、city、max_price、season，默认 10 条。条数使用 limit（1～50）或仓库协议的 size（1～20），两者不能同时传。返回 [weights 与 items](../tests/fixtures/recommender/recommend_1.json) |
+| GET /recommend/{user_id} | 本人访问。可选 province、city、max_price、season，默认 10 条。条数使用 limit（1～50）或仓库协议的 size（1～20），两者不能同时传。返回 items，含最终推荐分 |
 | GET /dashboard/user-radar/{user_id} | 本人访问，返回五维 dimensions |
 | GET /dashboard/china-map、city-top、price-rating、wordcloud、sentiment | 各路径均以 /dashboard/ 开头。城市榜、词云可传 limit，词云可传 province |
 | GET /health | 数据库连通性与服务时间 |
@@ -66,10 +66,10 @@ $result.data.items | Format-Table spot_id, spot_name, price, pred_score
 
 ## v3.1 推荐与 v1 接口差异
 
-- 推荐、画像和雷达直接调用 [组内算法](../spark_jobs/recommender.py)。注册要求初选标签，支持 GET 画像与 unfav。旧标签“人文古迹”统一映射为“历史古迹”。个人接口在演示模式下也需要令牌。
+- 景点和线路排序调用 [组内算法](../spark_jobs/recommender.py)。注册要求初选标签，支持 GET 画像与 unfav。旧标签“人文古迹”统一映射为“历史古迹”。个人接口在演示模式下也需要令牌。
 - 个人评分贡献为星数减 3。打 1～2 星暂停该景点的浏览和收藏加分，保留收藏状态与浏览名额。改为 3～5 星后恢复。所有景点反馈贡献的绝对值合计最多 6，超出时按比例缩放。类别权重下限为 0.5。
-- 推荐按 [v3.1 样例](../tests/fixtures/recommender/recommend_1_feedback.json) 返回百分制分数、分项和理由。默认按实景优先选取不同目的地，再按分数排序。explore 与 recommend 接口可传 prefer_photos=0 关闭实景优先。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
-- 旧大屏保留五个轴，六类原始权重请读取画像或推荐。雷达前三轴按 100 × 权重 ÷ max(2, 最高兴趣权重) 展示，人文古迹取历史、博物两者较大值。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
+- 推荐接口仅返回最终分数和展示信息，内部权重、分项与理由保留在算法层。默认按实景优先选取不同目的地，再按分数排序。explore 与 recommend 接口可传 prefer_photos=0 关闭实景优先。已收藏的 107 仍可入选。无匹配景点时返回空列表。[对接说明](../docs/04-推荐算法对接.md) 中待确认的排除收藏、类目打散、热门兜底以及 strategy/source 字段未启用。
+- 旧大屏保留五个轴，前三轴仅展示本人是否选择对应偏好（0 或 100），历史古迹和博物展览归入人文古迹。性价比与热度暂按有效互动景点中票价 ≤50 元、销量 ≥1000 的占比计算，忽略缺失值，无样本为 0。此展示口径待组内确认，不影响排序。
 - 演示模式下，首页推荐与详情使用同一批样例景点。大屏的 china-map、词云、情感、城市榜接口使用独立的模拟统计。
 
 ## 切换到 MySQL 8
@@ -111,3 +111,11 @@ python -m scripts.match_wikipedia <采集目录> <快照目录>
 ```
 
 脚本生成补充表和快照目录下的 zh-review.csv。复核表末列非负值表示距离（公里），-1 表示城市边界匹配，-2 表示 OSM 实体链接，-3 表示条目或照片名称包含城市证据。不同快照请用不同目录，避免复用旧缓存。
+
+## 线路投稿与审核
+
+安装 backend/requirements.txt 中的 Pillow 等依赖。演示模式下用 demo1 投稿，换 demo_admin 审核，两个演示账号密码均为 123456。演示模式仅供本机使用。
+
+从福建省进入福州市，选择「发布线路」或「我的投稿」。管理员登录后可进入「线路管理」。地区关闭时仍可从个人中心或 /trips?studio=1 进入工作区。
+
+正式 MySQL 环境需在启动前设置环境变量 TRIP_ADMIN_IDS，填写已核实的管理员用户数字 ID，多人用英文逗号分隔。未配置时无人拥有审核权限。首次访问需要建表权限，图片以二进制保存在 trip_photo 中，备份时请包含该表。

@@ -7,13 +7,19 @@ from sqlalchemy import func, select
 from werkzeug.security import check_password_hash
 
 from .app import create_app
+from spark_jobs.recommender import interest_weights
 from .database import events, spots, users
 from .history import snapshot
 from .sample_data import SAMPLES, load_spots
 
 
 def sample(name):
-    return json.loads((SAMPLES / (name + ".json")).read_text(encoding="utf-8"))
+    fixture = json.loads((SAMPLES / (name + ".json")).read_text(encoding="utf-8"))
+    if name.startswith("recommend_"):
+        del fixture["data"]["weights"]
+        for item in fixture["data"]["items"]:
+            del item["score_detail"], item["rec_reason"]
+    return fixture
 
 
 class ApiTests(unittest.TestCase):
@@ -41,6 +47,17 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(response.json["msg"], "success")
         return response.json["data"]
 
+    def internal_weights(self):
+        tags = self.call("user/profile")["prefer_tags"]
+        with self.app.app_context(), self.db.connect() as db:
+            return interest_weights(tags, *snapshot(db, 1))
+
+    def test_private_scoring_fields(self):
+        for endpoint in ("user/profile", "recommend/1", "explore", "explore?spot_id=107", "trips"):
+            raw = json.dumps(self.call(endpoint))
+            for key in ("weights", "rec_reason", "score_detail", "parts", "vector", "reason", "matches", "quality"):
+                self.assertNotIn('"' + key + '":', raw, endpoint)
+
     def act(self, action, sid=107, **kwargs):
         return self.call("behavior", "POST", dict(behavior_type=action, spot_id=sid, **kwargs))
 
@@ -64,7 +81,7 @@ class ApiTests(unittest.TestCase):
         uid = user["user_id"]
         self.headers[uid] = {"Authorization": "Bearer " + user["token"]}
         initial = self.call("explore", uid=uid)
-        self.assertEqual(initial["weights"], self.call("user/profile", uid=uid)["weights"])
+        self.assertEqual(tags, self.call("user/profile", uid=uid)["prefer_tags"])
         self.assertEqual(initial["items"][0]["spot_id"], 110)
         for action in sample("actions_1")[:4]:
             self.call("behavior", "POST", action, uid)
@@ -73,14 +90,13 @@ class ApiTests(unittest.TestCase):
         page = self.call("explore", uid=uid)
         self.assertEqual((page["view_count"], page["fav_count"]), (2, 1))
         ranking = self.call(f"recommend/{uid}?limit=12", uid=uid)
-        self.assertEqual(page["weights"], ranking["weights"])
+        self.assertNotIn("weights", ranking)
         for item, expected in zip(page["items"], ranking["items"], strict=True):
             self.assertEqual({k: item[k] for k in expected}, expected)
         self.assertEqual(self.call("explore", uid=None)["fav_count"], 0)
         self.assertEqual(self.call("explore", uid=2)["view_count"], 0)
         self.call("user/profile", "PUT", {"prefer_tags": ["自然风光", "亲子游乐"]}, uid)
-        self.assertEqual(self.call("explore", uid=uid)["weights"],
-                         self.call("user/profile", uid=uid)["weights"])
+        self.assertEqual(self.call("user/profile", uid=uid)["prefer_tags"], ["自然风光", "亲子游乐"])
 
     def test_explore_filters_and_feedback(self):
         self.act("fav")
@@ -94,7 +110,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(detail["items"][0]["pred_score"], spot["pred_score"])
         free = self.call("explore?max_price=0")
         self.assertEqual({r["spot_id"] for r in free["items"]}, {103, 108})
-        self.assertEqual(free["weights"], detail["weights"])
+        self.assertNotIn("weights", detail)
         self.call("explore?user_id=2", status=400)
         self.call("explore?tag=未知", status=400)
         self.call("explore?spot_id=999", status=404)
@@ -145,11 +161,11 @@ class ApiTests(unittest.TestCase):
         for i, action in enumerate(sample("actions_1")):
             state = self.call("behavior", "POST", action)
             data = self.call("recommend/1")
-            weights = data["weights"]
+            weights = self.internal_weights()
             self.assertEqual((weights["历史古迹"], weights["博物展览"]), steps[i])
-            self.assertEqual(self.call("user/profile")["weights"], weights)
+            self.assertNotIn("weights", self.call("user/profile"))
             self.assertEqual(self.call("recommend/2", uid=2), sample("recommend_2")["data"])
-            self.assertEqual(self.call("recommend/1?max_price=0")["weights"], weights)
+            self.assertNotIn("weights", self.call("recommend/1?max_price=0"))
             if i == 1:
                 self.assertEqual(data, sample("recommend_1_after")["data"])
             if i == 3:
@@ -174,11 +190,11 @@ class ApiTests(unittest.TestCase):
             self.act("view")
             self.act("fav")
             self.act("rate", rating=5)
-            self.assertEqual(self.call("user/profile")["weights"]["历史古迹"], 3.5)
+            self.assertEqual(self.internal_weights()["历史古迹"], 3.5)
         profile = self.call("user/profile", "PUT", dict(prefer_tags=["历史古迹", "城市观光"]))
-        self.assertEqual(profile["weights"]["历史古迹"], 4.5)
+        self.assertEqual(self.internal_weights()["历史古迹"], 4.5)
         self.assertTrue(self.call("spots/107")["is_favorite"])
-        self.assertEqual(self.call("recommend/1")["weights"], profile["weights"])
+        self.assertNotIn("weights", profile)
 
     def test_register_and_login(self):
         obj = dict(username="travel", password="travel123", prefer_tags=["亲子游乐", "城市观光"])
@@ -248,7 +264,7 @@ class ApiTests(unittest.TestCase):
             views, feedback = snapshot(db, 1)
             self.assertEqual([r["spot_id"] for r in views], list(range(216, 201, -1)))
             self.assertEqual(feedback[0]["spot_id"], 201)
-        self.assertEqual(self.call("user/profile")["weights"]["博物展览"], 3)
+        self.assertEqual(self.internal_weights()["博物展览"], 3)
         self.act("view", 201)
         with self.db.connect() as db:
             views, _ = snapshot(db, 1)
@@ -256,7 +272,7 @@ class ApiTests(unittest.TestCase):
 
         # 216 被低评后仍占一个浏览名额，不能把 202 补回。
         self.act("rate", 216, rating=2)
-        weights = self.call("recommend/1")["weights"]
+        weights = self.internal_weights()
         self.assertEqual((weights["自然风光"], weights["历史古迹"]), (14, 1))
 
     def test_low_rating_and_recovery(self):
@@ -265,27 +281,27 @@ class ApiTests(unittest.TestCase):
         for stars, expected in [(1, 0.5), (2, 0.5), (3, 4), (4, 5), (5, 6)]:
             state = self.act("rate", 109, rating=stars)
             self.assertTrue(state["is_favorite"])
-            self.assertEqual(self.call("recommend/1?max_price=0")["weights"]["博物展览"], expected)
+            self.assertEqual(self.internal_weights()["博物展览"], expected)
         # 旧库中未归一化的平台评分不得突破口碑分上限。
         with self.db.begin() as db:
             db.execute(spots.update().where(spots.c.spot_id == 109).values(rating=8))
         items = self.call("recommend/1?limit=12")["items"]
         spot = next(s for s in items if s["spot_id"] == 109)
         self.assertIsNone(spot["rating"])
-        self.assertEqual(spot["score_detail"]["rating"], 0)
+        self.assertNotIn("score_detail", spot)
 
     def test_feedback_scaling_and_radar(self):
         self.act("fav", 107)
         self.act("rate", 107, rating=5)
         self.act("rate", 102, rating=1)
         self.act("fav", 112)
-        weights = self.call("user/profile")["weights"]
+        weights = self.internal_weights()
         self.assertEqual(weights, {"自然风光": 0.5, "历史古迹": 2.5, "博物展览": 2.5,
                                    "亲子游乐": 2.5, "休闲度假": 2, "城市观光": 1})
-        self.assertEqual(self.call("recommend/1?city=未知")["weights"], weights)
-        self.assertEqual(self.call("dashboard/user-radar/1")["dimensions"][0]["value"], 20)
+        self.assertEqual(self.call("recommend/1?city=未知")["items"], [])
+        self.assertEqual(self.call("dashboard/user-radar/1")["dimensions"][0]["value"], 100)
         self.act("unfav", 112)
-        self.assertEqual(self.call("user/profile")["weights"]["历史古迹"], 3)
+        self.assertEqual(self.internal_weights()["历史古迹"], 3)
 
     def test_legacy_tags(self):
         with self.db.begin() as db:
@@ -294,7 +310,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.call("spots/110")["tags"], ["历史古迹"])
         data = self.call("user/profile", "PUT", {"prefer_tags": ["人文古迹", "自然风光"]})
         self.assertEqual(data["prefer_tags"], ["历史古迹", "自然风光"])
-        self.assertEqual(data["weights"]["历史古迹"], 3)
+        self.assertEqual(self.internal_weights()["历史古迹"], 3)
         self.call("user/profile", "PUT", {"prefer_tags": ["人文古迹", "历史古迹"]}, status=400)
 
     def test_legacy_simulated_rows(self):
@@ -307,7 +323,7 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.call("recommend/1"), sample("recommend_1")["data"])
         self.assertFalse(self.call("spots/107")["is_favorite"])
         self.act("view")
-        self.assertEqual(self.call("user/profile")["weights"]["历史古迹"], 1.5)
+        self.assertEqual(self.internal_weights()["历史古迹"], 1.5)
 
     def test_dashboard(self):
         self.assertEqual(self.call("health")["status"], "up")

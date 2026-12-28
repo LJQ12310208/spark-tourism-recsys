@@ -214,7 +214,7 @@
           <span>兴趣画像</span>
         </button>
 
-        <button id="btnOpenApiModal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#1B524A]/15 text-[#5C706C] hover:text-[#1B524A] hover:bg-[#DCEBE6]/50 transition flex items-center gap-1" title="查看后端接口对接配置">
+        <button id="btnOpenApiModal" type="button" class="px-2.5 py-1.5 rounded-xl text-xs font-medium bg-white border border-[#1B524A]/15 text-[#5C706C] hover:text-[#1B524A] hover:bg-[#DCEBE6]/50 transition flex items-center gap-1" title="查看数据来源">
           <i data-lucide="plug" class="w-3.5 h-3.5"></i>
           <span class="hidden lg:inline">数据来源</span>
         </button>
@@ -295,18 +295,17 @@
           <div id="mapLoadingText" class="text-sm font-medium text-[#1B524A]">正在加载标准行政区划地图...</div>
         </div>
 
-        <!-- 左下角悬浮：实时 6 维兴趣权重卡片 -->
-        <aside id="weightFloatPanel" class="hidden lg:flex flex-col gap-1.5 absolute left-3 bottom-3 z-10 w-52 glass-panel rounded-2xl p-2.5">
+        <!-- 左下角悬浮：个人浏览与收藏 -->
+        <aside id="activityPanel" class="hidden lg:flex flex-col gap-1.5 absolute left-3 bottom-3 z-10 w-52 glass-panel rounded-2xl p-2.5">
           <div class="flex items-center justify-between">
             <div class="flex items-center gap-1.5 text-xs font-bold text-[#1B524A]">
               <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#D97736]"></i>
-              <span>实时兴趣权重</span>
+              <span>我的足迹</span>
             </div>
-            <span id="weightStatusTag" class="text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium">未登录</span>
+            <span id="userStatusTag" class="text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium">未登录</span>
           </div>
-          <div id="weightBarsContainer" class="space-y-1"></div>
           <div class="pt-1 border-t border-[#1B524A]/10 flex items-center justify-between text-[10px] text-[#5C706C]">
-            <span id="historyCountText">最近浏览: 0/15</span>
+            <span id="historyCountText">最近浏览: 0</span>
             <span id="favCountText">已收藏: 0</span>
           </div>
         </aside>
@@ -326,7 +325,7 @@
               <span id="galleryBadge" class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736]">全国精选</span>
               <h2 id="galleryTitle" class="font-bold text-sm text-[#1B524A] truncate">为你推荐 · 精选景点</h2>
             </div>
-            <p id="gallerySub" class="text-[11px] text-[#5C706C] mt-0.5 truncate">由后端 v3.1 根据兴趣与口碑排序</p>
+            <p id="gallerySub" class="text-[11px] text-[#5C706C] mt-0.5 truncate">点击卡片查看景点详情</p>
           </div>
           <div class="flex items-center gap-1 shrink-0">
             <button id="btnGalleryResetCity" type="button" class="hidden px-2 py-1 rounded-lg bg-[#F4F7F5] hover:bg-[#DCEBE6] text-[11px] font-semibold text-[#1B524A] transition">
@@ -424,14 +423,6 @@
           </div>
         </div>
 
-        <div class="rounded-2xl bg-[#EEF5F2] border border-[#1B524A]/10 px-4 py-3">
-          <div class="text-[11px] font-bold text-[#1B524A] mb-1 flex items-center gap-1.5">
-            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#D97736]"></i>
-            <span>个性化推荐依据</span>
-          </div>
-          <p id="detailRecReason" class="text-xs text-[#2C4743] leading-relaxed"></p>
-        </div>
-
         <p id="detailIntro" class="text-xs text-[#5C706C] leading-relaxed"></p>
         <a id="photoCredit" hidden target="_blank" rel="noopener noreferrer" class="text-xs underline text-[#1B524A]">Wikimedia Commons · 查看图片作者与许可</a>
 
@@ -449,7 +440,7 @@
         </div>
         <div class="text-[11px] text-[#5C706C] bg-[#F4F7F5] rounded-xl px-3 py-2 flex items-center gap-1.5">
           <i data-lucide="activity" class="w-3.5 h-3.5 text-[#2C7A6E] shrink-0"></i>
-          <span>已自动记录本次浏览（最近 15 景点窗口），收藏与评分会立即重算你的 6 维兴趣权重。</span>
+          <span>已记录本次浏览。你可以随时修改评分或取消收藏。</span>
         </div>
       </div>
     </div>
@@ -460,7 +451,7 @@
     <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
       <div class="px-6 py-4 border-b border-[#1B524A]/10 flex items-center justify-between">
         <div>
-          <h2 class="text-base font-bold text-[#1B524A]">我的兴趣画像与实时权重</h2>
+          <h2 class="text-base font-bold text-[#1B524A]">我的兴趣偏好</h2>
           <p class="text-xs text-[#5C706C] mt-0.5">修改初始标签会保留全部浏览、收藏与评分历史</p>
         </div>
         <button id="btnCloseProfileModal" type="button" class="w-8 h-8 rounded-xl bg-[#F4F7F5] hover:bg-[#DCEBE6] flex items-center justify-center">
@@ -475,10 +466,7 @@
           </div>
           <div id="profileTagGrid" class="grid grid-cols-3 gap-2"></div>
         </div>
-        <div>
-          <div class="text-xs font-bold text-[#1F2D2B] mb-2">当前 6 维兴趣权重分布</div>
-          <div id="profileWeightDetail" class="space-y-2 bg-[#F4F7F5] rounded-2xl p-3.5"></div>
-        </div>
+        <a href="/trips?studio=1" class="block rounded-xl bg-[#e6f3ed] text-[#1B524A] px-4 py-3 text-sm font-bold">我的线路与投稿　→</a>
         <div class="flex items-center justify-between gap-3 pt-2">
           <button id="btnLogout" type="button" class="px-4 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
             退出登录
@@ -491,26 +479,18 @@
     </div>
   </div>
 
-  <!-- 后端接口对接说明弹窗 -->
+  <!-- 数据来源弹窗 -->
   <div id="apiModal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-[#102A26]/45">
     <div class="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-[#1B524A]/15 overflow-hidden">
       <div class="px-6 py-4 border-b border-[#1B524A]/10 flex items-center justify-between">
-        <h2 class="text-base font-bold text-[#1B524A]">智游景点库 · Python 推荐 v3.1</h2>
+        <h2 class="text-base font-bold text-[#1B524A]">智游景点库 · 数据来源</h2>
         <button id="btnCloseApiModal" type="button" class="w-8 h-8 rounded-xl bg-[#F4F7F5] hover:bg-[#DCEBE6] flex items-center justify-center">
           <i data-lucide="x" class="w-4 h-4 text-[#5C706C]"></i>
         </button>
       </div>
       <div class="p-6 space-y-3 text-xs text-[#1F2D2B]">
         <div class="rounded-2xl bg-[#EEF5F2] p-3.5 text-[#1B524A] leading-relaxed">
-          兴趣与口碑分由 v3.1 算法计算。同城同一目的地仅推荐一次。实景优先时先选有照片链接的景点，再按分数展示。票价待查不等于免费，缺图或加载失败时显示插画。数据来源包括 © OpenStreetMap contributors、GeoNames、去哪儿、Wikidata 与 Wikimedia Commons。
-        </div>
-        <div class="space-y-1.5 font-mono text-[11px] bg-[#F8FAF9] border border-[#1B524A]/10 rounded-2xl p-3.5">
-          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/auth/register &nbsp;(username, password, prefer_tags)</div>
-          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/auth/login</div>
-          <div><span class="text-[#D97736] font-bold">GET/PUT</span> /api/user/profile &nbsp;(prefer_tags, weights)</div>
-          <div><span class="text-[#1B524A] font-bold">GET</span> /api/spots/&lt;spot_id&gt; &nbsp;(img_url, is_favorite, user_rating)</div>
-          <div><span class="text-[#2C7A6E] font-bold">POST</span> /api/behavior &nbsp;(view / fav / unfav / rate)</div>
-          <div><span class="text-[#1B524A] font-bold">GET</span> /api/explore &nbsp;(province, tag, max_price)</div>
+          票价待查不等于免费，缺图或加载失败时显示插画。数据来源包括 © OpenStreetMap contributors、GeoNames、去哪儿、Wikidata 与 Wikimedia Commons。
         </div>
       </div>
     </div>
@@ -713,7 +693,7 @@
     }
 
     // =========================================================================
-    // Recommendations, map colors, account state and weights come from Flask.
+    // Recommendations, map colors, and account state come from Flask.
     let snapshot = {items:[],regions:{}};
     let version = 0;
     function escapeDisplayText(value) {
@@ -753,10 +733,7 @@
       snapshot=res.data;
       label.textContent=APP_STATE.storage+" · "+snapshot.total.toLocaleString()+" 个景点";
       label.title="含标签 "+snapshot.tagged+" 个，当前符合筛选条件 "+snapshot.matched+" 个";
-      APP_STATE.weights=snapshot.weights;
-      renderWeightBars("weightBarsContainer");
-      renderWeightBars("profileWeightDetail");
-      document.getElementById("historyCountText").textContent="最近浏览: "+snapshot.view_count+"/15";
+      document.getElementById("historyCountText").textContent="最近浏览: "+snapshot.view_count;
       document.getElementById("favCountText").textContent="已收藏: "+snapshot.fav_count;
       return true;
     }
@@ -774,11 +751,9 @@
       if(result.code!==200 || APP_STATE.activeDetailSpotId!==id) return;
       const ranked=result.data.items[0];
       document.getElementById("detailPredScore").textContent=ranked?.pred_score??"—";
-      document.getElementById("detailRecReason").textContent=ranked?.rec_reason||"暂无评分";
     }
     const APP_STATE = {
       user: null,
-      weights: { "自然风光": 1, "历史古迹": 1, "博物展览": 1, "亲子游乐": 1, "休闲度假": 1, "城市观光": 1 },
       level: "china",
       currentProvince: null,
       selectedCity: null,
@@ -838,7 +813,7 @@
     }
 
     // =========================================================================
-    // 7. 左上角 6 大标签快捷筛选 + 权重面板 + 静态风景画廊
+    // 7. 左上角 6 大标签快捷筛选 + 足迹面板 + 静态风景画廊
     // =========================================================================
     function renderQuickTagBar() {
       const bar = document.getElementById("quickTagBar");
@@ -866,30 +841,7 @@
       if (window.lucide) lucide.createIcons();
     }
 
-    function renderWeightBars(containerId) {
-      const el = document.getElementById(containerId);
-      if (!el) return;
-      const weights = APP_STATE.weights;
-      const maxVal = Math.max(...Object.values(weights), 2);
-      el.innerHTML = STANDARD_TAGS.map(tag => {
-        const val = Number((weights[tag] || 1).toFixed(2));
-        const pct = Math.min(100, Math.round((val / maxVal) * 100));
-        const isPref = APP_STATE.user && APP_STATE.user.prefer_tags.includes(tag);
-        return `
-          <div class="space-y-0.5">
-            <div class="flex items-center justify-between text-[11px]">
-              <span class="font-medium ${isPref ? "text-[#1B524A] font-bold" : "text-[#5C706C]"}">${tag}${isPref ? " ★" : ""}</span>
-              <span class="font-mono font-semibold text-[#1B524A]">${val}</span>
-            </div>
-            <div class="w-full h-1.5 rounded-full bg-[#DCEBE6]/80 overflow-hidden">
-              <div class="h-full rounded-full transition-all duration-300 ${isPref ? "bg-gradient-to-r from-[#1B524A] to-[#D97736]" : "bg-[#5CA394]"}" style="width: ${pct}%"></div>
-            </div>
-          </div>
-        `;
-      }).join("");
-    }
-
-    // 右侧常驻静态风景画廊（严格动静分离：只在进入页面、切换省/市、或权重变更时更新）
+    // 右侧常驻静态风景画廊（严格动静分离：只在进入页面、切换省/市、或偏好变更时更新）
     async function renderGallerySidebar() {
       const badgeEl = document.getElementById("galleryBadge");
       const titleEl = document.getElementById("galleryTitle");
@@ -920,7 +872,7 @@
       } else {
         badgeEl.textContent = APP_STATE.activeQuickTag || "全国精选";
         titleEl.textContent = APP_STATE.user ? `${APP_STATE.user.username} 的专属推荐` : "为你推荐 · 全国风景";
-        subEl.textContent = "由后端 v3.1 根据兴趣与口碑排序";
+        subEl.textContent = "点击卡片查看景点详情";
         resetCityBtn.classList.add("hidden");
       }
 
@@ -972,7 +924,6 @@
                 </div>
                 <span class="text-[11px] text-[#5C706C]">★ ${spot.rating ?? "暂无"}</span>
               </div>
-              <p class="text-[11px] text-[#5C706C] mt-1.5 line-clamp-1">${escapeDisplayText(spot.rec_reason)}</p>
               ${(isFav || uRating) ? `
                 <div class="mt-2 pt-1.5 border-t border-[#1B524A]/8 flex items-center gap-2 text-[10px]">
                   ${isFav ? `<span class="text-[#D97736] font-semibold">♥ 已收藏</span>` : ""}
@@ -1001,22 +952,18 @@
       if (APP_STATE.user) {
         const res = profileResponse || await ApiClient.getProfile(APP_STATE.user);
         if (res.code === 200) {
-          APP_STATE.weights = res.data.weights;
           APP_STATE.user.prefer_tags = res.data.prefer_tags;
         }
-        document.getElementById("weightStatusTag").textContent = APP_STATE.user.username;
-        document.getElementById("weightStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#DCEBE6] text-[#1B524A] font-semibold";
+        document.getElementById("userStatusTag").textContent = APP_STATE.user.username;
+        document.getElementById("userStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#DCEBE6] text-[#1B524A] font-semibold";
         document.getElementById("authBtnLabel").textContent = APP_STATE.user.username;
       } else {
-        APP_STATE.weights = { "自然风光": 1, "历史古迹": 1, "博物展览": 1, "亲子游乐": 1, "休闲度假": 1, "城市观光": 1 };
-        document.getElementById("weightStatusTag").textContent = "未登录";
-        document.getElementById("weightStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium";
-        document.getElementById("historyCountText").textContent = "最近浏览: 0/15";
+        document.getElementById("userStatusTag").textContent = "未登录";
+        document.getElementById("userStatusTag").className = "text-[10px] px-2 py-0.5 rounded-full bg-[#FDF3E7] text-[#D97736] font-medium";
+        document.getElementById("historyCountText").textContent = "最近浏览: 0";
         document.getElementById("favCountText").textContent = "已收藏: 0";
         document.getElementById("authBtnLabel").textContent = "登录 / 注册";
       }
-      renderWeightBars("weightBarsContainer");
-      renderWeightBars("profileWeightDetail");
 
       if (APP_STATE.level === "china") {
         await renderChinaMap(true);
@@ -1337,7 +1284,7 @@
         btnProv.textContent = APP_STATE.currentProvince.full;
         backFloat.classList.remove("hidden");
         badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>${APP_STATE.currentProvince.full} · 市级视图`;
-        hint.textContent = "悬停各市查看推荐 · 点击城市在右侧查看完整列表（Esc 返回全国）";
+        hint.textContent = "点击已开放线路的城市探索区县，其他城市查看景点";
 
         if (APP_STATE.selectedCity) {
           sep2.classList.remove("hidden");
@@ -1497,6 +1444,31 @@
       renderSouthChinaSeaMap(svg.append("g"), w, h, APP_STATE.geoCache["china"], true);
     }
 
+    let cityRequest = 0;
+    async function enterCity(name) {
+      const requestId = ++cityRequest;
+      const province = APP_STATE.currentProvince;
+      const result = await Auth.request("trips/cities");
+      if (requestId !== cityRequest || APP_STATE.currentProvince !== province || !province) return;
+      const entry = result.code === 200 && result.data.find(item =>
+        normalizeProvince(item.province) === province.short && normalizeCity(item.city) === normalizeCity(name));
+      if (entry) {
+        // 返回时恢复原来的省市与景点抽屉，不再次触发线路跳转。
+        const back = new URL(location.href);
+        back.searchParams.delete("showLogin");
+        back.searchParams.set("province", province.adcode);
+        back.searchParams.set("city", name);
+        history.replaceState(null, "", back);
+        location.assign(entry.path);
+        return;
+      }
+      if (result.code !== 200) showToast("线路服务暂不可用，先为你展示城市景点。", "warn");
+      APP_STATE.selectedCity = name;
+      updateBreadcrumbUI();
+      await renderGallerySidebar();
+      openGalleryDrawer();
+    }
+
     async function drawD3GeoMap(geoJson, { isCityLevel = false, provinceShort = "", showTaiwanPins = false } = {}) {
       const host = document.getElementById("mapSvgHost");
       document.getElementById("mapErrorOverlay").classList.add("hidden");
@@ -1574,6 +1546,7 @@
         .join("path")
         .attr("d", pathGen)
         .attr("class", "geo-region")
+        .attr("aria-label", d => d.properties.name)
         .attr("fill", d => scoreToColor(scoreMap[d.properties.name]))
         .attr("stroke", "#FFFFFF")
         .attr("stroke-width", isCityLevel ? 1.4 : 1.15)
@@ -1676,12 +1649,7 @@
               renderProvinceMap(name, false);
             });
           } else {
-            requireLogin(`请先登录，查看【${name}】全部个性化推荐景点。`, async () => {
-              APP_STATE.selectedCity = name;
-              updateBreadcrumbUI();
-              await renderGallerySidebar();
-              openGalleryDrawer();
-            });
+            requireLogin("登录后即可探索城市。", () => enterCity(name));
           }
         });
 
@@ -1710,12 +1678,7 @@
           .on("mouseleave", clearActiveHover)
           .on("click", (event, d) => {
             clearActiveHover();
-            requireLogin(`请先登录，查看【${d.name}】全部个性化推荐景点。`, async () => {
-              APP_STATE.selectedCity = d.name;
-              updateBreadcrumbUI();
-              await renderGallerySidebar();
-              openGalleryDrawer();
-            });
+            requireLogin("登录后即可探索城市。", () => enterCity(d.name));
           });
       }
 
@@ -1877,7 +1840,7 @@
             renderDetailFeedbackControls(res.data.is_favorite, res.data.user_rating);
             await updateDetailScore(APP_STATE.activeDetailSpotId);
             await refreshUserWeightsAndUI();
-            showToast(`已给出 ${stars} 星评分，兴趣权重已实时更新`, "success");
+            showToast(`已给出 ${stars} 星评分`, "success");
           }
         });
       });
@@ -1896,14 +1859,13 @@
       function openProfileModal() {
         APP_STATE.profileSelectedTags = [...APP_STATE.user.prefer_tags];
         renderSelectableTagGrid("profileTagGrid", APP_STATE.profileSelectedTags, "profileTagCount");
-        renderWeightBars("profileWeightDetail");
         const modal = document.getElementById("profileModal");
         modal.classList.remove("hidden");
         modal.classList.add("flex");
       }
 
       document.getElementById("btnOpenProfile").addEventListener("click", () => {
-        requireLogin("登录后可查看你的 6 维实时兴趣权重并修改初始偏好。", openProfileModal);
+        requireLogin("登录后可查看你的 6 维我的足迹并修改初始偏好。", openProfileModal);
       });
 
       document.getElementById("btnCloseProfileModal").addEventListener("click", () => {
@@ -1955,7 +1917,7 @@
           renderDetailFeedbackControls(res.data.is_favorite, res.data.user_rating);
           await updateDetailScore(APP_STATE.activeDetailSpotId);
           await refreshUserWeightsAndUI();
-          showToast(res.data.is_favorite ? "已收藏该景点，兴趣权重已提升" : "已取消收藏，权重已同步调整", "success");
+          showToast(res.data.is_favorite ? "已收藏该景点" : "已取消收藏", "success");
         }
       });
 
@@ -2040,6 +2002,14 @@
       bindEvents(demo);
       renderQuickTagBar();
       openGalleryDrawer();
+      const query = new URLSearchParams(location.search);
+      const province = PROVINCE_META.find(p => p.adcode === query.get("province"));
+      if (province && APP_STATE.user) {
+        APP_STATE.level = "province";
+        APP_STATE.currentProvince = province;
+        APP_STATE.selectedCity = query.get("city");
+        history.replaceState(null, "", location.pathname);
+      }
       await refreshUserWeightsAndUI(restored);
     });
   </script>

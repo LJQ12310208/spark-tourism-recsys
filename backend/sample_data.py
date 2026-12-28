@@ -33,3 +33,9 @@ def init_demo(engine):
                     user_id=uid, username=f"demo{uid}", password_hash=generate_password_hash("123456"),
                     prefer_tags=",".join(profile["prefer_tags"]),
                 ))
+        # 仅本机 SQLite 演示库。正式库的管理员由服务端按用户编号指定。
+        if not db.scalar(select(users.c.user_id).where(
+                (users.c.user_id == 900001) | (users.c.username == "demo_admin"))):
+            db.execute(users.insert().values(
+                user_id=900001, username="demo_admin", password_hash=generate_password_hash("123456"),
+                prefer_tags="自然风光,历史古迹"))

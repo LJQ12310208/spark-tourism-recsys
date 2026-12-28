@@ -33,12 +33,13 @@ const Auth = (() => {
       return { code: 503, msg: "请先运行 python -m backend.app，再用浏览器打开 http://127.0.0.1:5000/。" };
     }
     const headers = { Accept: "application/json" };
-    if (payload) headers["Content-Type"] = "application/json";
+    const upload = payload instanceof FormData;
+    if (payload && !upload) headers["Content-Type"] = "application/json";
     const credential = path.startsWith("auth/") ? "" : token;
     if (credential) headers.Authorization = "Bearer " + credential;
     try {
       const response = await fetch(api + path, {
-        method, headers, body: JSON.stringify(payload), signal: AbortSignal.timeout(15000)
+        method, headers, body: upload ? payload : JSON.stringify(payload), signal: AbortSignal.timeout(upload ? 60000 : 15000)
       });
       const result = await response.json();
       if (response.status === 401 && credential && credential === token) logout(true);

@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智游中国 · 福州线路推荐</title>
+<link rel="stylesheet" href="./trips.css">
+<link rel="stylesheet" href="./auth.css">
+<script defer src="./d3.min.js"></script>
+<script defer src="./auth.js"></script>
+
+<link rel="stylesheet" href="./studio.css">
+<script defer src="./studio.js"></script>
+<script defer src="./trips.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+<a href="/" class="brand"><span>榕</span>智游中国</a>
+<nav><a href="/?province=350000&amp;city=福州市">← 返回福建地图</a></nav>
+<button id="studioLink">我的投稿</button><button id="adminLink" hidden>线路管理</button>
+<button id="account">登录 / 注册</button><button id="btnLogout" hidden>退出</button>
+</div></header>
+<section id="studio" hidden class="wrap"></section>
+<main class="wrap">
+<section class="atlas">
+<div class="row"><span class="eyebrow">福建省　/　福州市</span><button id="city">全市线路 ↺</button></div>
+<h1>福州<span>区县地图</span></h1>
+<p>选择区县看线路，悬停预览当地推荐</p>
+<div id="districtMap"></div>
+<div id="mapTip"></div>
+<footer>首期仅开放福州 · 平潭沿用景点库分区<br>区县边界来源　DataV</footer>
+</section>
+<section class="results">
+<div class="row title"><h2 id="heading">福州精选线路</h2><button id="createTrip" class="primary">＋ 发布线路</button><span id="count"></span></div>
+<form id="filters">
+<div class="filters">
+<select name="district" aria-label="地区"><option value="">全福州</option></select>
+<select name="scope" aria-label="范围" hidden><option value="">包含本区县</option><option value="local">仅本区县</option></select>
+<select name="duration" aria-label="时间"><option value="">游玩时间</option></select>
+<select name="budget" aria-label="预算"><option value="">人均预算</option><option value="50">≤ 50 元</option><option value="100">≤ 100 元</option><option value="200">≤ 200 元</option><option value="400">≤ 400 元</option></select>
+<select name="tag" aria-label="主题"><option value="">全部主题</option></select>
+<button type="reset">重置</button>
+</div>
+<div class="filters soft"><small>优先推荐</small>
+<select name="people" aria-label="同行"><option value="">同行人</option></select>
+<select name="mode" aria-label="交通"><option value="">交通方式</option></select>
+<select name="pace" aria-label="强度"><option value="">游玩强度</option></select>
+</div>
+</form>
+<div class="row"><div id="tabs"><button class="chosen" data-view="all">为你推荐</button><button data-view="submission">社区投稿</button><button data-view="favorite">我的收藏</button><button data-view="last_view">最近浏览</button></div><small id="identity"></small></div>
+<div id="cards" aria-live="polite">正在加载…</div>
+</section>
+</main>
+<dialog id="detail">
+<div class="row detailHeader"><div><small id="meta"></small><h2 id="name"></h2></div><button id="close" aria-label="关闭">×</button></div>
+<div class="inside">
+<div class="illustration"><div id="hero"></div><div id="road"></div>
+<small>按站点位置连线 · 含估算坐标，仅示意游览顺序</small></div>
+<div class="right"><div id="actions"></div>
+<div id="sections"><button>行程安排</button><button>费用明细</button></div>
+<div id="panel"></div></div>
+</div></dialog>
+<div id="notice" role="status" hidden></div>
+</body></html>

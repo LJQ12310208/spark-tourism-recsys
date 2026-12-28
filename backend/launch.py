@@ -25,7 +25,7 @@ def reuse_running_site(url, mode):
             return False
         with http.open(url, timeout=3) as response:
             html = response.read().decode("utf-8")
-        return 'id="dbStatus"' in html and "Auth.restore()" in html and (
+        return 'trips/cities' in html and 'id="dbStatus"' in html and "Auth.restore()" in html and (
             "./auth.js" in html or "regConfirmPassword" in html
         )
     except (OSError, KeyError, ValueError):

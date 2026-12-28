@@ -5,7 +5,7 @@ from sqlalchemy import func, or_, select, text
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from spark_jobs.recommender import interest_weights, recommend
+from spark_jobs.recommender import recommend
 
 from .database import events, spots, users
 from .history import snapshot, split_tags, spot_state
@@ -87,9 +87,8 @@ def profile():
             db.execute(users.update().where(users.c.user_id == uid).values(**values))
             user.update(values)
         tags = preferences(user)
-        views, feedback = snapshot(db, uid)
         data = {k: user[k] for k in ("user_id", "username", "budget_level", "prefer_season")}
-        data.update(prefer_tags=tags, weights=interest_weights(tags, views, feedback))
+        data["prefer_tags"] = tags
         if editing:
             data["updated"] = True
         return ok(data)
@@ -202,6 +201,13 @@ def behavior():
                    **spot_state(db, uid, sid)})
 
 
+def public_ranking(result):
+    """仅返回展示字段，内部打分明细留给离线算法测试。"""
+    fields = ("spot_id", "spot_name", "province", "city", "tags", "price", "rating",
+              "img_url", "img_credit", "img_backup", "pred_score", "rank_no")
+    return {"items": [{k: item[k] for k in fields if k in item} for item in result["items"]]}
+
+
 @api.get("/recommend/<int:user_id>")
 def recommendations(user_id):
     with engine().connect() as db:
@@ -226,4 +232,4 @@ def recommendations(user_id):
         for item in data["items"]:
             if not item["img_url"]:
                 del item["img_url"]  # 兼容七列联调样例
-    return ok(data)
+    return ok(public_ranking(data))

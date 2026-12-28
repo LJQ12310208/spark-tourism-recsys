@@ -4,7 +4,6 @@ from datetime import datetime
 from flask import Blueprint, current_app, request
 from sqlalchemy import select, text
 
-from spark_jobs.recommender import interest_weights
 
 from .database import spots
 from .history import snapshot
@@ -132,18 +131,18 @@ def radar(user_id):
         user = current_user(db)
         require_owner(user, user_id)
         views, feedback = snapshot(db, user_id)
-        weights = interest_weights(preferences(user), views, feedback)
+        tags = preferences(user)
         # 保留旧版大屏五个轴。前 3 轴映射 v3 标签，末 2 轴按有效互动景点的占比。
         ids = {r["spot_id"] for r in views + feedback}
         metrics = db.execute(select(spots.c.price, spots.c.sales)
                              .where(spots.c.spot_id.in_(ids))).all() if ids else []
     prices = [r.price for r in metrics if r.price is not None]
     sales = [r.sales for r in metrics if r.sales is not None]
-    peak = max(2, max(weights.values()))
+    # 只展示本人主动选择的类别，避免反推行为权重。
     values = {
-        "自然风光": round(100 * weights["自然风光"] / peak),
-        "人文古迹": round(100 * max(weights["历史古迹"], weights["博物展览"]) / peak),
-        "亲子游乐": round(100 * weights["亲子游乐"] / peak),
+        "自然风光": 100 if "自然风光" in tags else 0,
+        "人文古迹": 100 if {"历史古迹", "博物展览"}.intersection(tags) else 0,
+        "亲子游乐": 100 if "亲子游乐" in tags else 0,
         "性价比": round(100 * sum(p <= 50 for p in prices) / len(prices)) if prices else 0,
         "热度偏好": round(100 * sum(s >= 1000 for s in sales) / len(sales)) if sales else 0,
     }

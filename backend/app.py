@@ -12,6 +12,8 @@ from werkzeug.exceptions import HTTPException
 
 from .database import make_engine, mysql_url, schema
 from .routes import api
+from .trips import trips
+from .studio import studio
 from .dashboard import dashboard
 from .explore import Catalog, explore
 from .sample_data import init_demo
@@ -26,6 +28,7 @@ def create_app(config=None):
         MODE=os.getenv("BACKEND_MODE", "mock"),
         JWT_SECRET=os.getenv("JWT_SECRET"),
         FRONTEND_ORIGIN=os.getenv("FRONTEND_ORIGIN", "http://127.0.0.1:5173"),
+        TRIP_ADMIN_IDS={int(uid) for uid in os.getenv("TRIP_ADMIN_IDS", "").split(",") if uid.strip().isdigit()},
         MAX_CONTENT_LENGTH=32 * 1024,
     )
     app.config.update(config or {})
@@ -55,6 +58,8 @@ def create_app(config=None):
     app.config["PUBLIC_DASHBOARD"] = mock or os.getenv("DEMO_MODE", "").lower() == "true"
     CORS(app, resources={r"/api/.*": {"origins": app.config["FRONTEND_ORIGIN"]}})
     app.register_blueprint(api)
+    app.register_blueprint(trips)
+    app.register_blueprint(studio)
     app.register_blueprint(dashboard)
     app.extensions["spot_catalog"] = Catalog()
     app.register_blueprint(explore)
@@ -70,6 +75,19 @@ def create_app(config=None):
     @app.get("/index.html")
     def frontend():
         return send_from_directory(ROOT.parent / "frontend", "index.html")
+
+    @app.get("/trips")
+    def trip_page():
+        return send_from_directory(ROOT.parent / "frontend", "trips.html")
+
+    @app.get("/studio.js")
+    @app.get("/studio.css")
+    @app.get("/trips.css")
+    @app.get("/trips.js")
+    @app.get("/fuzhou.json")
+    def trip_asset():
+        mime = {"/studio.js": "text/javascript", "/studio.css": "text/css", "/trips.css": "text/css", "/trips.js": "text/javascript", "/fuzhou.json": "application/json"}
+        return send_from_directory(ROOT.parent / "frontend", request.path[1:], mimetype=mime[request.path])
 
     @app.get("/auth.js")
     def auth_script():

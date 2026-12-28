@@ -11,7 +11,7 @@ from spark_jobs.recommender import TAGS, recommend
 from .database import spots
 from .history import snapshot
 from .http_utils import check_keys, current_user, number, ok
-from .routes import as_spot, engine, preferences, prefer_photos
+from .routes import as_spot, engine, preferences, prefer_photos, public_ranking
 
 explore = Blueprint("explore", __name__)
 PAGE_SIZE = 12
@@ -59,8 +59,8 @@ def map_recommendations():
             prefs, views, feedback = ["自然风光", "历史古迹"], [], []
 
     def ranked(rows):
-        return recommend(prefs, views, rows, limit=PAGE_SIZE, feedback=feedback,
-                         prefer_photos=photos_first)
+        return public_ranking(recommend(prefs, views, rows, limit=PAGE_SIZE, feedback=feedback,
+                         prefer_photos=photos_first))
 
     total, index = current_app.extensions["spot_catalog"].read()
     if sid is not None:
