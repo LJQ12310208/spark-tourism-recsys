@@ -1,0 +1,62 @@
+/* 登录窗口独立于地图的 CDN 样式，在小屏上可滚动。 */
+:where(.hidden) { display: none }
+#authBtnLabel { max-width: 12em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+#authModal {
+  margin: auto;
+  width: min(410px, calc(100vw - 28px));
+  max-height: calc(100dvh - 32px);
+  padding: 0;
+  overflow: auto;
+  border: 0;
+  border-radius: 18px;
+  background: white;
+  color: #1f2d2b;
+  font: 14px/1.55 "Microsoft YaHei", sans-serif;
+  --green: #1b524a;
+}
+#authModal::backdrop { background: rgba(16,42,38,.5) }
+#authModal button { cursor: pointer; font: inherit; border: none; background: transparent; color: var(--green) }
+#authModal button:disabled { cursor: wait; opacity: .65 }
+#authModal .intro { padding: 22px 26px 20px; color: white; background: var(--green) }
+#authModal h2 { margin: 0; font-size: 21px; font-weight: 600 }
+#authPromptReason { margin: 6px 0 0; color: #dcebe6; font-size: 13px }
+#authModal #btnCloseAuthModal { float: right; color: white; font-size: 24px; line-height: 28px; width: 32px }
+#authModal .tabs { display: flex; margin: 12px 24px 0; border-bottom: 1px solid #dbe5e2 }
+#authModal .tabs button { flex: 1; padding: 9px 0; color: #657773; border-bottom: 2px solid transparent }
+#authModal .tabs [aria-pressed=true] { color: var(--green); font-weight: bold; border-color: currentColor }
+#authModal form { padding: 18px 24px 24px; margin: 0 }
+#authModal .field { margin-bottom: 12px; position: relative; font-size: 13px }
+#authModal .field input {
+  display: block; width: 100%; height: 42px; margin-top: 5px; padding: 0 12px; font: inherit;
+  font-size: 15px; border: 1px solid #b9cbc7; border-radius: 8px; color: #192a26; background: #fff;
+}
+#authModal .field input:focus { outline: 2px solid #2c7a6e; outline-offset: -1px }
+#authModal .field input[aria-invalid=true] { border-color: #b23b32 }
+#authModal .field .secret { padding-right: 60px }
+#authModal .reveal { position: absolute; right: 0; top: 25px; height: 42px; width: 56px }
+#authModal .error { font-size: 12px; color: #ad3126 }
+#authModal .error:not(:empty) { margin-top: 5px }
+#authModal .remember { display: flex; align-items: center; gap: 7px; font-size: 13px; color: #516762 }
+#rememberMe { accent-color: var(--green); width: 15px; height: 15px }
+#loginSlider {
+  margin-top: 16px; position: relative; background: #edf3f1; border-radius: 8px; overflow: hidden;
+  text-align: center; line-height: 44px; color: #516762; font-size: 13px; user-select: none;
+}
+#loginSlider .slider-track { position: absolute; inset: 0 auto 0 0; background: #d3ebe1; width: 0 }
+#loginSlider .slider-text { position: relative; pointer-events: none }
+#loginSlider .thumb {
+  position: absolute; inset: 3px auto auto 3px; width: 44px; height: 38px; background: white;
+  border-radius: 6px; cursor: grab; touch-action: none; font-size: 22px; line-height: 38px; outline-offset: -2px;
+}
+#loginSlider.success .thumb { background: var(--green); color: white; cursor: default }
+#authModal button[type=submit] {
+  width: 100%; margin-top: 16px; padding: 11px; font-weight: bold; color: white;
+  background: var(--green); border-radius: 9px;
+}
+#authModal button[type=submit]:hover { background: #143f39 }
+#authModal .presets { margin-top: 16px; font-size: 12px; color: #516762; text-align: center }
+#authModal .presets button { padding: 4px 6px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px }
+#regTagCount { float: right; color: #945022; font-size: 12px }
+#regTagGrid { display: grid; grid-template-columns: repeat(3,1fr); gap: 6px; margin-top: 8px }
+#regTagGrid button.tag-pill { border: 1px solid #c5d6d1; padding: 8px 0; border-radius: 8px; font-size: 13px }
+#regTagGrid button.selected { background: #dcebe6; border-color: var(--green); font-weight: 600 }
