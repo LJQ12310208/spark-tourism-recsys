@@ -18,32 +18,36 @@
   </nav></header>
   <main>
     <div class="heading">
-      <div><p class="label">福建省　/　一天一城</p><h1>福建跨市游</h1></div>
+      <div><p class="label">福建省　/　定制行程</p><h1>福建跨市游</h1></div>
       <p id="summary" aria-live="polite">正在读取已上架线路…</p>
     </div>
     <section id="picker" aria-label="选择目的地">
       <div class="choices"><b id="count">选择想去的城市</b><button id="all">全选</button><button id="clear">清空</button></div>
       <div id="cities"></div>
-      <div class="choices">
-        <label>出发城市 <select id="start"></select></label>
-        <span id="info" role="status"></span>
+      <div class="preferences">
+        <label>出发城市<select id="start"></select></label>
+        <label>游玩天数<select id="duration"><option value="">自动 · 每城一天</option></select></label>
+        <label>人均总预算（元）<input id="limit" type="number" min="1" step="1" placeholder="不限"></label>
+        <label>出行方式<select id="mode"><option value="auto">自动推荐</option><option value="rail">高铁 + 公交步行</option><option value="car">自驾</option></select></label>
         <button id="plan" disabled>推荐行程 →</button>
       </div>
+      <div id="info" role="status"></div>
     </section>
     <div id="content" hidden>
       <section class="atlas" aria-label="跨市路线图">
         <h2 id="order"></h2>
-        <p>点击地图上的城市编号，查看当天行程</p>
+        <p>点击城市编号，查看该市首日行程</p>
         <svg id="map" viewBox="0 0 520 424" role="group" aria-label="福建省城市顺序示意图"></svg>
         <div class="costs">
           <div>市内游玩<b id="local"></b></div>
           <div>城际交通<b id="transit"></b></div>
           <div>住宿合计<b id="hotel"></b></div>
         </div>
+        <p id="balance"></p>
       </section>
       <section aria-label="逐日行程">
         <div id="days"></div>
-        <p class="note">按市中心直线距离安排顺序，结合推荐分与站点位置优先选择市区半日游。每晚住宿按人均 ¥160 估算，城际交通按前一天末站到次日首站的直线距离估算，含接驳预留。未计出发地往返，出行前请核实交通和票价。</p>
+        <p class="note">每城至少一天，换城日安排半日游。市内费用沿用线路估价，住宿按每人每晚 ¥160 估算。城际时间与费用按市中心直线距离和出行方式估算，自驾按单人用车计。未含出发地往返，不代表实际车次、道路或票价，请在出行前核实。</p>
       </section>
     </div>
   </main>

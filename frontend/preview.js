@@ -29,22 +29,156 @@ function orderCities(cities,start){
   return best[full].filter(Boolean).sort((a,b)=>a.length-b.length)[0].path;
 }
 
-async function loadDay(city,saved){
-  const result=await Auth.request('trips?'+new URLSearchParams({city,duration:'半日'}));
+const NIGHT=160;
+let preferences;
+function transfer(city,next,mode){
+  if(!next || city===next)return {fare:0,label:'同城续游'};
+  const km=distance(centers.get(city),centers.get(next));
+  const car={name:'自驾',time:km*1.35/65+0.5,cost:km*1.35*0.85+10};
+  const rail={name:'高铁',time:km/140+1.5,cost:km*0.55+25};
+  const leg=mode==='car'?car:rail;
+  const fare=Math.ceil(leg.cost/5)*5;
+  return {fare,label:leg.name+' · 约 '+Math.ceil(leg.time*2)/2+' 小时 · ¥'+fare};
+}
+
+async function loadCity(city){
+  const result=await Auth.request('trips?'+new URLSearchParams({city}));
   if(result.code!==200)throw new Error(result.msg);
-  const {items,sites}=result.data;
-  const center=centers.get(city);
-  function rank(r){
-    const farthest=Math.max(...r.stops.map(id=>distance(center,sites[id].point)));
-    return r.score-farthest*0.5;
-  }
-  const options=items.filter(r=>{
+  return result.data;
+}
+
+function cityPool({city,items,sites},mode){
+  const routes=items.filter(r=>{
+    if(!['半日','一日'].includes(r.duration) || r.districts.includes('金门县'))return false;
+    return !(mode==='rail' && r.mode==='自驾' || mode==='car' && r.mode==='公交地铁');
+  }).map(r=>{
     const [h,m]=r.days[0][0].split(':').map(Number);
-    return h*60+m+r.minutes<=15*60 && !r.districts.includes('金门县');
-  }).sort((a,b)=>rank(b)-rank(a));
-  if(!options.length)throw new Error(city+'暂无适合转场的半日线路，请调整城市后重试。');
-  const route=options.find(r=>saved?.routes?.includes(r.id)) || options[0];
-  return {city,sites,options,route};
+    const km=Math.max(...r.stops.map(id=>distance(centers.get(city),sites[id].point)));
+    const canLeave=r.duration==='半日' && h*60+m+r.minutes<=15*60;
+    const rank=r.score+(r.duration==='一日'?10:0)-km*(mode==='car'?0.08:0.4);
+    return {...r,rank,canLeave};
+  }).sort((a,b)=>b.rank-a.rank);
+  return {city,sites,routes};
+}
+
+// 先留出换城日，再从兴趣优先、低价优先两组候选中补足同城游玩日。
+function packagesFor(pool,leaving,maxDays){
+  const choices=new Map();
+  const {routes}=pool;
+  for(const last of routes){
+    if(leaving && !last.canLeave)continue;
+    for(const list of [routes,[...routes].sort((a,b)=>a.cost-b.cost)]){
+      const used=new Set(last.stops);
+      const group=[last];
+      let cost=last.cost,score=last.rank;
+      function save(){
+        const key=group.length+'-'+cost;
+        if(!choices.has(key) || choices.get(key).score<score){
+          choices.set(key,{cost,score,routes:[...group]});
+        }
+      }
+      save();
+      for(const r of list){
+        if(group.length>=maxDays)break;
+        if(r.stops.some(id=>used.has(id)))continue;
+        r.stops.forEach(id=>used.add(id));
+        group.unshift(r);
+        cost+=r.cost;
+        score+=r.rank-6*(group.length-1);
+        save();
+      }
+    }
+  }
+  const groups=new Map();
+  for(const choice of choices.values()){
+    const n=choice.routes.length;
+    if(!groups.has(n))groups.set(n,[]);
+    groups.get(n).push(choice);
+  }
+  return [...groups.values()].flatMap(prune);
+}
+
+// 同一天数下，若已有更便宜且评分更高的组合，无需继续保留当前组合。
+function prune(states){
+  let best=-Infinity;
+  return states.sort((a,b)=>a.cost-b.cost || b.score-a.score).filter(s=>{
+    if(s.score<=best)return false;
+    best=s.score;
+    return true;
+  });
+}
+
+function recommend(pools,prefs){
+  const {days,mode,limit}=prefs;
+  const legs=pools.map((p,i)=>transfer(p.city,pools[i+1]?.city,mode));
+  const fixed=(days-1)*NIGHT+legs.reduce((n,l)=>n+l.fare,0);
+  let states=new Map([[0,[{cost:fixed,score:0,groups:[]}]]]);
+  pools.forEach((pool,i)=>{
+    const options=packagesFor(pool,i<pools.length-1,days-pools.length+1);
+    if(!options.length)throw new Error(pool.city+'暂无符合该出行方式和时间的线路，请切换出行方式或调整首站。');
+    const next=new Map();
+    for(const [count,plans] of states){
+      for(const option of options){
+        const length=count+option.routes.length;
+        if(length>days-(pools.length-i-1))continue;
+        if(!next.has(length))next.set(length,[]);
+        for(const plan of plans){
+          next.get(length).push({cost:plan.cost+option.cost,score:plan.score+option.score,
+            groups:[...plan.groups,option.routes]});
+        }
+      }
+    }
+    states=new Map([...next].map(([n,plans])=>[n,prune(plans)]));
+  });
+  const plans=states.get(days);
+  if(!plans)throw new Error('当前候选线路可安排至多 '+Math.max(...states.keys())+' 天，请缩短行程、增加城市或切换出行方式。');
+  const best=plans.filter(p=>!limit || p.cost<=limit).at(-1);
+  if(!best)throw new Error('预算不足，当前候选方案最低约 ¥'+plans[0].cost+' / 人，差 ¥'+(plans[0].cost-limit)+'。可提高预算或减少天数。');
+  const itinerary=best.groups.flatMap((group,i)=>group.map((route,j)=>{
+    const {city,sites,routes}=pools[i];
+    const last=j===group.length-1;
+    const leaving=last && i<pools.length-1;
+    return {city,sites,route,options:routes.filter(r=>!leaving || r.canLeave),
+      leg:last?legs[i]:transfer(city,city,mode)};
+  }));
+  return {itinerary,score:best.score,cost:best.cost,mode};
+}
+
+function choosePlan(catalogs,prefs){
+  const results=[],errors=[];
+  const modes=prefs.mode==='auto'?['rail','car']:[prefs.mode];
+  for(const mode of modes){
+    try{
+      results.push(recommend(catalogs.map(c=>cityPool(c,mode)),{...prefs,mode}));
+    }catch(e){
+      errors.push((mode==='rail'?'高铁':'自驾')+' · '+e.message);
+    }
+  }
+  if(!results.length)throw new Error(errors.join('　'));
+  return results.sort((a,b)=>b.score-a.score || a.cost-b.cost)[0];
+}
+
+function totalCost(){
+  return journey.reduce((sum,d)=>sum+d.route.cost+d.leg.fare,0)+(journey.length-1)*NIGHT;
+}
+
+function alternatives(day){
+  const used=new Set(journey.filter(d=>d!==day && d.city===day.city).flatMap(d=>d.route.stops));
+  const base=totalCost()-day.route.cost;
+  return day.options.filter(r=>(!preferences.limit || base+r.cost<=preferences.limit) &&
+    !r.stops.some(id=>used.has(id)));
+}
+
+function criteria(){
+  const cities=selectedCities();
+  const days=Number(byId('duration').value)||cities.length;
+  const limit=byId('limit').valueAsNumber;
+  const mode=byId('mode').value;
+  let error='';
+  if(cities.length<2)error='请选择至少两座城市';
+  else if(days<cities.length)error='已选 '+cities.length+' 座城市，请至少安排 '+cities.length+' 天，或减少城市。';
+  else if(!byId('limit').validity.valid || byId('limit').value && !Number.isSafeInteger(limit))error='请输入正整数预算，或留空表示不限。';
+  return {cities,days,limit:limit||0,mode,error};
 }
 
 function updateChoices(){
@@ -54,35 +188,53 @@ function updateChoices(){
   start.replaceChildren(new Option('自动安排',''),...cities.map(c=>new Option(c.slice(0,-1),c)));
   if(cities.includes(prev))start.value=prev;
   byId('count').textContent='想去的城市 · 已选 '+n+' 城';
-  byId('plan').disabled=n<2;
+  const {days,error}=criteria();
+  byId('plan').disabled=!!error;
+  byId('info').classList.toggle('error',!!error);
   byId('content').hidden=true;
-  byId('summary').textContent=n<2?'请选择至少两座城市':n+' 天 '+(n-1)+' 夜';
-  showToast(n<2?'至少选择两座城市': '可指定首站，系统自动安排后续顺序');
+  byId('summary').textContent=n<2?'选择目的地':days+' 天 '+(days-1)+' 夜';
+  showToast(error || '每城至少一天，预算包含市内游玩、城际交通和住宿。');
 }
 
 async function generate(saved){
-  const cities=selectedCities();
-  if(cities.length<2)return;
+  const prefs=criteria();
+  const {cities,error}=prefs;
+  if(error)return;
+  byId('content').hidden=true;
+  byId('info').classList.remove('error');
   const id=++generation;
   byId('plan').disabled=true;
   showToast('正在匹配已上架线路…');
   try{
     const order=orderCities(cities,byId('start').value);
-    const days=await Promise.all(order.map(city=>loadDay(city,saved)));
+    const catalogs=await Promise.all(order.map(loadCity));
     if(id!==generation)return;
-    journey=days;
+    const plan=choosePlan(catalogs,prefs);
+    preferences={...prefs,mode:plan.mode};
+    journey=plan.itinerary;
+    if(saved?.routes?.length===journey.length){
+      const restored=journey.map((d,i)=>d.options.find(r=>r.id===saved.routes[i]));
+      if(restored.every(Boolean)){
+        const cost=totalCost()+restored.reduce((n,r,i)=>n+r.cost-journey[i].route.cost,0);
+        if(!prefs.limit || cost<=prefs.limit)journey.forEach((d,i)=>d.route=restored[i]);
+      }
+    }
     byId('order').textContent=order.map(city=>city.slice(0,-1)).join(' →\u00a0');
     byId('days').replaceChildren();
     byId('map').replaceChildren();
     highlight=drawMap(geo);
     journey.forEach(createDay);
     budget();
-    selectDay(journey.find(d=>d.city===saved?.city) || journey[0]);
+    selectDay(journey[saved?.index] || journey[0]);
     byId('content').hidden=false;
-    showToast(APP_STATE.user?'已结合你的兴趣推荐，可按天换线':'已按默认兴趣推荐，登录后可按个人兴趣匹配');
+    const transport=plan.mode==='rail'?'高铁 + 公交步行':'自驾';
+    showToast(transport+' · '+(APP_STATE.user?'已结合你的兴趣推荐':'已按默认兴趣推荐')+'，换线也会遵守预算上限。');
     if(!saved && matchMedia('(max-width:900px)').matches)byId('content').scrollIntoView();
   }catch(e){
-    if(id===generation)showToast(e.message);
+    if(id===generation){
+      byId('info').classList.add('error');
+      showToast(e.message);
+    }
   }finally{
     if(id===generation)byId('plan').disabled=false;
   }
@@ -115,6 +267,11 @@ async function init(){
       updateChoices();
     };
   }
+  for(let n=2;n<=30;n++)byId('duration').add(new Option(n+' 天',n));
+  for(const key of ['duration','limit','mode']){
+    if(saved?.inputs)byId(key).value=saved.inputs[key];
+    byId(key).oninput=updateChoices;
+  }
   byId('start').onchange=updateChoices;
   byId('plan').onclick=()=>generate();
   updateChoices();
@@ -133,12 +290,13 @@ function drawMap(geo){
     svg.append('text').attr('x',x-(f.properties.name==='莆田市'?21:0)).attr('y',y)
       .text(f.properties.name.slice(0,-1));
   }
-  const points=journey.map(d=>project(geo.features.find(f=>f.properties.name===d.city).properties.center));
+  const stops=journey.filter((d,i)=>!i || journey[i-1].city!==d.city);
+  const points=stops.map(d=>project(geo.features.find(f=>f.properties.name===d.city).properties.center));
   svg.append('path').attr('d',d3.line()(points)).attr('stroke','#155343')
     .attr('stroke-width',3).attr('stroke-dasharray','6 5').attr('fill','none');
-  const markers=svg.selectAll('g').data(journey).join('g')
+  const markers=svg.selectAll('g').data(stops).join('g')
     .attr('transform',(_,i)=>'translate('+points[i]+')').attr('role','button').attr('tabindex',0)
-    .attr('aria-label',(d,i)=>'第'+(i+1)+'天 '+d.city)
+    .attr('aria-label',(d,i)=>'第'+(journey.indexOf(d)+1)+'天 '+d.city)
     .on('click',(_,d)=>selectDay(d,true))
     .on('keydown',(e,d)=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();selectDay(d,true)}});
   markers.append('circle').attr('r',16);
@@ -149,13 +307,14 @@ function drawMap(geo){
   return selected=>{
     shapes.attr('fill',f=>f.properties.name===selected.city?'#edb77b':
       journey.some(d=>d.city===f.properties.name)?'#8fc6ac':'#cbe1d2');
-    markers.attr('aria-pressed',d=>d===selected);
+    markers.attr('aria-pressed',d=>d.city===selected.city);
   };
 }
 
 let highlight;
 function remember(day){
-  history.replaceState({cities:selectedCities(),start:byId('start').value,city:day.city,routes:journey.map(d=>d.route.id)},'');
+  history.replaceState({cities:selectedCities(),start:byId('start').value,index:journey.indexOf(day),
+    inputs:{duration:byId('duration').value,mode:byId('mode').value,limit:byId('limit').value},routes:journey.map(d=>d.route.id)},'');
 }
 function selectDay(day,fromMap=false){
   remember(day);
@@ -165,25 +324,24 @@ function selectDay(day,fromMap=false){
     d.head.setAttribute('aria-expanded',String(d===day));
     d.detail.hidden=d!==day;
   }
-  if(fromMap && matchMedia('(max-width:900px)').matches)day.card.scrollIntoView({block:'nearest'});
+  if(fromMap)day.card.scrollIntoView({block:'nearest'});
 }
 
 function budget(){
   journey.forEach((day,i)=>{
     const next=journey[i+1];
-    day.room=next?160:0;
-    day.fare=0;
+    const change=day.detail.querySelector('button');
+    change.disabled=alternatives(day).length<2;
+    change.textContent=change.disabled?'暂无符合条件的替换线路':'换条线路';
     if(!next)return;
-    const from=day.sites[day.route.stops.at(-1)].point;
-    const to=next.sites[next.route.stops[0]].point;
-    const km=distance(from,to);
-    const hours=Math.ceil((km/80+1.5)*2)/2;
-    day.fare=Math.ceil((km*0.55+20)/5)*5;
-    day.transfer.innerHTML='<b>'+day.city.slice(0,-1)+' → '+next.city.slice(0,-1)+'</b>'+
-      '预留约 '+hours+' 小时 · ¥'+day.fare+'<span>住宿 ¥'+day.room+'</span>';
+    const label=day.city===next.city?'继续游玩'+day.city.slice(0,-1):
+      day.city.slice(0,-1)+' → '+next.city.slice(0,-1);
+    day.transfer.innerHTML='<b>'+label+'</b>'+(day.leg.fare?day.leg.label:'')+
+      '<span>住宿 ¥'+NIGHT+'</span>';
   });
   const sum=fn=>journey.reduce((n,d)=>n+fn(d),0);
-  const local=sum(d=>d.route.cost),transit=sum(d=>d.fare),hotel=sum(d=>d.room);
+  const local=sum(d=>d.route.cost),transit=sum(d=>d.leg.fare),hotel=(journey.length-1)*NIGHT;
+  byId('balance').textContent=preferences.limit?'人均预算 ¥'+preferences.limit+' · 预计结余 ¥'+(preferences.limit-totalCost()):'';
   byId('local').textContent='¥'+local;
   byId('transit').textContent='¥'+transit;
   byId('hotel').textContent='¥'+hotel;
@@ -193,7 +351,7 @@ function budget(){
 function renderDay(day){
   const r=day.route;
   day.head.querySelector('b').textContent=day.city.slice(0,-1)+' · '+r.title;
-  day.head.querySelector('small').textContent=r.mode+' · '+r.stops.length+' 站 · 约 ¥'+r.cost+
+  day.head.querySelector('small').textContent=r.duration+' · '+r.mode+' · '+r.stops.length+' 站 · 约 ¥'+r.cost+
     (journey.indexOf(day)<journey.length-1?' · 晚住'+journey[journey.indexOf(day)+1].city.slice(0,-1):' · 自由返程');
   const list=day.detail.querySelector('ol');
   list.replaceChildren();
@@ -221,9 +379,9 @@ function createDay(day,i){
   day.detail=day.head.nextElementSibling;
   day.head.onclick=()=>selectDay(day);
   const change=day.detail.querySelector('button');
-  change.hidden=day.options.length<2;
   change.onclick=()=>{
-    day.route=day.options[(day.options.indexOf(day.route)+1)%day.options.length];
+    const options=alternatives(day);
+    day.route=options[(options.indexOf(day.route)+1)%options.length];
     remember(day);
     renderDay(day);
     budget();
@@ -237,7 +395,9 @@ function createDay(day,i){
   }
 }
 
-init().catch(e=>{
+if(typeof module!=='undefined' && module.exports){
+  module.exports={centers,choosePlan,orderCities};
+}else init().catch(e=>{
   console.error(e);
   byId('summary').textContent=e.message;
 });
