@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>景点投稿 · 智游中国</title>
+  <link rel="stylesheet" href="/spot-studio.css">
+  <link rel="stylesheet" href="/auth.css">
+  <script defer src="/auth.js"></script>
+  <script defer src="/spot-studio.js"></script>
+</head>
+<body>
+<header><div class="wrap bar">
+  <a class="brand" href="/"><span>游</span>智游中国</a>
+  <a href="/">全国地图</a><a href="/trips">福建线路</a>
+  <button id="account">登录 / 注册</button><button id="btnLogout" hidden>退出</button>
+</div></header>
+<main class="wrap">
+  <nav aria-label="景点投稿">
+    <button data-tab="new" aria-current="page">新增景点</button>
+    <button data-tab="mine">我的投稿</button>
+    <button data-tab="review" id="reviewTab" hidden>景点审核</button>
+  </nav>
+  <p id="message" role="status" hidden></p>
+  <form id="editor">
+    <section class="sheet">
+      <h1>新增景点</h1>
+      <p id="guidance">提交后由管理员审核，通过后将加入景点库。</p>
+      <label>景点名称<input name="spot_name" maxlength="128" required placeholder="例如，福州西湖公园"></label>
+      <div class="pair">
+        <label>省份<select name="province" required><option value="">请选择省份</option></select></label>
+        <label>城市<input name="city" required maxlength="32" placeholder="例如，福州市"></label>
+      </div>
+      <label>详细地址<input name="address" required maxlength="255" placeholder="区县、街道和门牌号"></label>
+      <fieldset><legend>景点标签 <small>选 1～2 项</small></legend><div id="tags"></div></fieldset>
+      <label>门票价格（元）<small>选填，免费填 0，价格未知请留空</small>
+        <input name="price" type="number" min="0" max="99999999.99" step="0.01" inputmode="decimal" placeholder="价格未知">
+      </label>
+      <label>景点介绍 <small id="length">0 / 1000</small>
+        <textarea name="intro" required maxlength="1000" rows="4" placeholder="这里有哪些值得一看的风景或体验？"></textarea>
+      </label>
+      <p role="alert" id="error"></p>
+      <button id="submit" class="primary" disabled>提交审核</button>
+    </section>
+    <aside>
+      <h2>展示预览</h2>
+      <article class="preview">
+        <div class="picture"><img id="cover" src="/landscape.jpg" alt="封面预览"><span id="sample">示意图</span></div>
+        <div class="caption">
+          <p id="location">省份 · 城市</p><h2 id="name">景点名称</h2>
+          <div id="summary">选择标签后在这里预览</div>
+          <strong id="price">票价待查</strong>
+        </div>
+      </article>
+      <label class="upload">＋ 上传封面照片 <small>选填</small><input type="file" id="photo" accept="image/jpeg,image/webp,image/png"></label>
+      <button id="remove" type="button" hidden>移除照片</button>
+      <p>请使用有权分享的 JPG、PNG 或 WebP 图片，单张不超过 5 MB、2000 万像素。</p>
+    </aside>
+  </form>
+  <section id="records" hidden>
+    <div class="toolbar"><h1 id="heading">我的投稿</h1>
+      <select id="filter" aria-label="审核状态" hidden><option value="pending">待审核</option><option value="approved">已上架</option><option value="rejected">已退回</option></select>
+      <button id="refresh">刷新</button>
+    </div>
+    <div id="list" aria-live="polite"></div>
+    <div class="pager"><button id="prev">上一页</button><span id="page"></span><button id="next">下一页</button></div>
+  </section>
+</main>
+<template id="entry">
+  <article class="sheet entry">
+    <div class="info"><span class="badge"></span><small></small></div>
+    <h2></h2><p class="meta"></p><p class="address"></p><p class="description"></p>
+    <img hidden alt="投稿封面">
+    <p class="remark" hidden></p><div class="actions"></div>
+  </article>
+</template>
+<dialog id="decision" aria-labelledby="decisionTitle">
+  <form id="reviewForm">
+    <h2 id="decisionTitle"></h2><p id="reason"></p>
+    <label>审核意见<textarea name="remark" maxlength="300" rows="3"></textarea></label>
+    <p id="reviewError" role="alert"></p>
+    <div class="actions"><button id="cancel" type="button">取消</button><button id="confirm" class="primary">确认</button></div>
+  </form>
+</dialog>
+</body>
+</html>

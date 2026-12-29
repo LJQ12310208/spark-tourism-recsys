@@ -104,6 +104,8 @@ const Auth = (() => {
         <div class="presets">${demo ? "填入演示账号" : "按兴趣注册"}
           <button id="btnDemoUser1" type="button">${demo ? "demo1" : "自然探索"}</button>
           <button id="btnDemoUser2" type="button">${demo ? "demo2" : "人文之旅"}</button>
+          ${demo ? '<button type="button" data-preset="demo_admin">管理员</button>' : ''}
+          ${demo && location.pathname === '/spot-studio' ? '<button type="button" data-preset="demo_review">景点复审员</button>' : ''}
         </div>
       </form>
       <form id="registerForm" novalidate>
@@ -299,6 +301,13 @@ const Auth = (() => {
       };
     }
     byId("loginForm").onsubmit = byId("registerForm").onsubmit = submit;
+    modal.querySelectorAll("[data-preset]").forEach(btn => {
+      btn.onclick = () => {
+        selectMode(false);
+        byId("loginUsername").value = btn.dataset.preset;
+        byId("loginPassword").value = "123456";
+      };
+    });
     byId("btnLogout").onclick = () => logout();
     window.addEventListener("storage", event => {
       // 另一个标签页已退出或切换了同一份长期登录凭证。

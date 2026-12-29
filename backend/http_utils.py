@@ -67,12 +67,23 @@ def profile_values(obj):
     return values
 
 
+def trip_admin(user):
+    if current_app.config["MODE"] == "mock":
+        return user["user_id"] == 900001 and user["username"] == "demo_admin"
+    return user["user_id"] in current_app.config["TRIP_ADMIN_IDS"]
+
+
+def spot_admin(user):
+    return trip_admin(user) or (current_app.config["MODE"] == "mock"
+                           and user["user_id"] == 899999 and user["username"] == "demo_review")
+
+
 def auth_response(user):
     now = datetime.now(timezone.utc)
     token = jwt.encode({"sub": str(user["user_id"]), "iat": now, "exp": now + timedelta(hours=24)},
                        current_app.config["JWT_SECRET"], algorithm="HS256")
     return ok({"user_id": user["user_id"], "username": user["username"],
-               "prefer_tags": split_tags(user["prefer_tags"]), "token": token})
+               "prefer_tags": split_tags(user["prefer_tags"]), "token": token, "spot_admin": spot_admin(user)})
 
 
 def current_user(db, *, optional=False, lock=False):

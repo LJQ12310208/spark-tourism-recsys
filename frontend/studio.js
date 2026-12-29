@@ -31,7 +31,7 @@ const Studio=(()=>{
       Auth.open('请登录后投稿，或查看你的线路审核进度。');return;
     }
     if(!canLeave())return;
-    const res=await Auth.request('trips/studio');
+    const res=await tripRequest('studio');
     if(res.code!==200)return showToast(res.msg);
     store=res.data;
     dirty=false;filter='';keyword='';
@@ -44,7 +44,7 @@ const Studio=(()=>{
     window.scrollTo(0,0);
   }
   function shell(title,sub,inner){
-    root().innerHTML=`<div class="workHead"><div><small>福州市　/　${store.admin?'线路管理中心':'旅行创作中心'}</small>
+    root().innerHTML=`<div class="workHead"><div><small>${store.city}　/　${store.admin?'线路管理中心':'旅行创作中心'}</small>
       <h1>${title}</h1><p>${sub}</p></div><div>${btn('back','← 返回线路')}${!editor&&tab==='mine'?btn('new','＋ 新建线路','primary'):''}</div></div>
       <div class="workNav">${Object.entries(names).filter(([k])=>k==='mine'||store.admin).map(([k,n])=>btn('tab:'+k,n,tab===k?'selected':'')).join('')}</div>
       ${inner}`;
@@ -52,9 +52,9 @@ const Studio=(()=>{
   function dashboard(){
     editor=null;
     const pending=store.submissions?.filter(r=>r.status==='pending').length||0;
-    const info={mine:'提交后可在这里查看进度。修改已发布的线路时，审核通过前仍展示原版。',review:'当前有 '+pending+' 份投稿等待审核。请核对线路、时间、预算与照片。',published:'管理精选线路与社区投稿。下架后，线路和投稿照片将停止公开展示。',settings:'当前线路服务范围为福建省福州市。关闭后保留已发布内容和历史记录。'};
+    const info={mine:'提交后可在这里查看进度。修改已发布的线路时，审核通过前仍展示原版。',review:'当前有 '+pending+' 份投稿等待审核。请核对线路、时间、预算与照片。',published:'管理精选线路与社区投稿。下架后，线路和投稿照片将停止公开展示。',settings:'此开关只影响'+store.city+'。关闭后保留已发布内容和历史记录。'};
     if(tab==='settings'){
-      shell(names[tab],info[tab],`<div class="workCard row"><div><h2>福州市</h2><p>${store.enabled?'已开放 · 点击福州进入区县线路':'已关闭 · 点击福州显示普通景点'}</p></div>${btn('toggle',store.enabled?'暂停开放':'开启线路','primary')}</div>`);
+      shell(names[tab],info[tab],`<div class="workCard row"><div><h2>${store.city}</h2><p>${store.enabled?'已开放 · 点击城市进入区县线路':'已关闭 · 点击城市显示普通景点'}</p></div>${btn('toggle',store.enabled?'暂停开放':'开启线路','primary')}</div>`);
       return;
     }
     const allowed=tab==='mine'?['draft','pending','rejected','approved','offline','archived']:tab==='review'?['pending','rejected','approved','archived']:['approved','offline'];
@@ -128,15 +128,15 @@ const Studio=(()=>{
     images=(editor.photos||[]).map(id=>({id}));
     const select=(k,label)=>'<label>'+label+'<select name="'+k+'">'+choices(store.choices[k],editor[k])+'</select></label>';
     const costs=['门票与体验','当地交通','餐饮','住宿'];
-    shell(r?'编辑线路':'新建线路','先选景点，再安排每一站的时间。福州线路审核通过后将参与个性化推荐。',
+    shell(r?'编辑线路':'新建线路','先选景点，再安排每一站的时间。'+store.city+'线路审核通过后将参与个性化推荐。',
       `<form id="workForm"><div class="editorGrid"><div>
       <section class="workCard"><h3>01　线路信息</h3>
-      <label>线路名称<input name="title" maxlength="40" minlength="2" required placeholder="例如：西湖到三坊七巷的春日漫游" value="${esc(editor.title)}"></label>
+      <label>线路名称<input name="title" maxlength="40" minlength="2" required placeholder="例如，${cityName}周末半日漫游" value="${esc(editor.title)}"></label>
       <div class="fieldRow">${select('duration','游玩时间')}${select('mode','交通方式')}${select('pace','游玩强度')}</div>
       <fieldset><legend>适合人群（可多选）</legend>${store.choices.people.map(v=>'<label><input type="checkbox" name="people" value="'+v+'" '+((editor.people||['朋友']).includes(v)?'checked':'')+'>'+v+'</label>').join('')}</fieldset>
       <label>线路介绍<textarea name="intro" maxlength="600" rows="4" placeholder="分享沿途看点、用餐建议与注意事项">${esc(editor.intro)}</textarea></label></section>
       <section class="workCard"><h3>02　行程安排</h3>
-      <p>从福州站点库中选择至少两个不同景点，可用箭头调整顺序。时间单位为分钟。</p>
+      <p>从${store.city}站点库中选择至少两个不同景点，可用箭头调整顺序。时间单位为分钟。</p>
       <div id="days"></div></section></div><div>
       <section class="workCard"><h3>03　实景照片</h3><p>首张为封面。最多 4 张，每张不超过 5 MB。支持 JPG、PNG 和 WebP。未上传时使用站点图片。</p>
       <div id="uploads"></div><label class="drop">＋ 选择照片或拖到这里<input type="file" accept="image/jpeg,image/png,image/webp" multiple id="pick"></label>
@@ -230,7 +230,7 @@ const Studio=(()=>{
     saving=true;
     f.inert=true;
     $('workError').textContent='正在保存…';
-    const res=await Auth.request('trips/submissions','POST',body);
+    const res=await tripRequest('submissions','POST',body);
     saving=false;f.inert=false;
     if(res.code!==200){$('workError').textContent=res.msg;showToast(res.msg);return}
     dirty=false;
@@ -243,7 +243,7 @@ const Studio=(()=>{
     if(action==='back'){
       if(!canLeave())return;
       dirty=false;root().hidden=true;root().replaceChildren();
-      document.querySelector('main').hidden=false;history.replaceState(null,'',location.pathname);
+      document.querySelector('main').hidden=false;history.replaceState(null,'',cityLink.href);
       await refreshUserWeightsAndUI();return;
     }
     if(action==='tab')return enter(arg);
@@ -259,13 +259,13 @@ const Studio=(()=>{
     }
     let res;
     if(action==='toggle'){
-      if(!confirm(store.enabled?'暂停福州线路公开展示？':'开放福州线路？'))return;
-      res=await Auth.request('trips/city','PUT',{enabled:!store.enabled});
+      if(!confirm((store.enabled?'暂停':'开放')+store.city+'线路公开展示？'))return;
+      res=await tripRequest('city','PUT',{enabled:!store.enabled});
     }else{
       const remark=$('remark')?.value.trim()||'';
       if(['reject','offline'].includes(action)&&!remark)return showToast('请填写处理意见');
       if(!confirm('确认执行该操作？'))return;
-      res=await Auth.request('trips/'+editor.id+'/review','POST',{decision:action,submission:editor.submission,remark});
+      res=await tripRequest(editor.id+'/review','POST',{decision:action,submission:editor.submission,remark});
     }
     if(res.code!==200)return showToast(res.msg);
     showToast('处理成功');await enter(tab);

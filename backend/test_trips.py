@@ -1,7 +1,8 @@
+import json
 import unittest
 
 from .app import create_app
-from .trips import cities, publication, plans
+from .trips import CITY_FILES, cities, publication, plans
 
 
 class TripTests(unittest.TestCase):
@@ -77,8 +78,12 @@ class TripTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/explore", headers=a).json["data"]["view_count"], 0)
 
     def test_publication(self):
+        with self.c.get("/fujian.json") as res:
+            names = {f["properties"]["name"] for f in res.json["features"]}
+        self.assertEqual(set(CITY_FILES), names)
         self.assertEqual(self.c.get("/api/trips/cities").json["data"],
-                         [dict(province="福建省", city="福州市", path="/trips")])
+                         [dict(province="福建省", city=name, path="/trips" if name == "福州市"
+                               else "/trips?city=" + name) for name in CITY_FILES])
         with self.db.begin() as db:
             db.execute(publication.update().where(publication.c.trip_id == 1).values(status="pending"))
         self.assertEqual(len(self.trips()), 29)
@@ -90,3 +95,54 @@ class TripTests(unittest.TestCase):
         self.assertEqual(self.c.get("/api/trips/cities").json["data"], [])
         self.assertEqual(self.c.post("/api/trips/submissions").status_code, 401)
         self.assertEqual(self.c.post("/api/trips/1/review").status_code, 401)
+
+    def test_city_catalogs(self):
+        seen = set()
+        self.assertEqual(self.c.get("/api/trips?city=杭州市").status_code, 400)
+        counts = dict(fuzhou=59, quanzhou=54, sanming=52, xiamen=55, putian=39,
+                      zhangzhou=55, nanping=49, longyan=48, ningde=51)
+        for name, slug in CITY_FILES.items():
+            with self.c.get("/" + slug + ".json") as res:
+                districts = {f["properties"]["name"] for f in res.json["features"]}
+            data = self.c.get("/api/trips", query_string={"city": name}).json["data"]
+            self.assertEqual(data["city"], name)
+            self.assertEqual(len(data["sites"]), counts[slug], name)
+            self.assertEqual(len(data["items"]), 30)
+            self.assertEqual(len({tuple(r["stops"]) for r in data["items"]}), 30)
+            self.assertEqual({s["district"] for s in data["sites"].values()}, districts)
+            for r in data["items"]:
+                self.assertNotIn(r["id"], seen)
+                seen.add(r["id"])
+                self.assertTrue(0 <= r["score"] <= 100)
+                self.assertEqual(len(r["costs"]), 2 + len(r["days"]))
+                self.assertEqual(len(set(r["stops"])), len(r["stops"]))
+                self.assertTrue(all(str(s) in data["sites"] for s in r["stops"]))
+            for area in districts:
+                rows = self.trips(city=name, district=area)
+                self.assertTrue(rows and all(area in r["districts"] for r in rows), area)
+
+    def test_province_preview(self):
+        for path in ("/trips/preview", "/preview.js", "/preview.css"):
+            with self.c.get(path) as res:
+                self.assertEqual(res.status_code, 200)
+        for name in CITY_FILES:
+            options = self.trips(city=name, duration="半日")
+            self.assertTrue(options, name)
+            self.assertTrue(all(len(r["days"]) == 1 and r["duration"] == "半日" for r in options))
+
+    def test_separate_city_actions(self):
+        owner, manager = self.login("demo1"), self.login("demo_admin")
+        path = "/api/trips/1001/behavior"
+        self.assertEqual(self.c.post(path, headers=owner, json={"action": "fav"},
+                                     query_string={"city": "三明市"}).status_code, 404)
+        self.assertEqual(self.c.post(path, headers=owner, json={"action": "fav"},
+                                     query_string={"city": "泉州市"}).status_code, 200)
+        self.assertTrue(any(r.get("favorite") for r in self.trips(owner, city="泉州市")))
+        self.assertFalse(any(r.get("favorite") for r in self.trips(owner, city="三明市")))
+        self.assertEqual(self.c.put("/api/trips/city?city=泉州市", headers=manager,
+                                    json={"enabled": False}).status_code, 200)
+        self.assertEqual(self.trips(city="泉州市"), [])
+        self.assertEqual(len(self.trips(city="三明市")), 30)
+        self.assertEqual(len(self.trips()), 30)
+        self.assertEqual({r["city"] for r in self.c.get("/api/trips/cities").json["data"]},
+                         set(CITY_FILES) - {"泉州市"})

@@ -1,4 +1,4 @@
-"""福州精选线路。路线编号独立于景点编号，行为仅作用于线路。"""
+"""福建城市线路。路线编号跨城市唯一，行为仅作用于线路。"""
 import json
 import math
 from datetime import datetime
@@ -10,13 +10,35 @@ from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, selec
 
 from spark_jobs.recommender import TAGS, interest_weights
 from .history import snapshot
-from .http_utils import body, check_keys, current_user, ok
+from .http_utils import body, check_keys, current_user, ok, trip_admin
 from .routes import engine, preferences
 
 trips = Blueprint("trips", __name__, url_prefix="/api/trips")
-data = json.loads(Path(__file__).with_name("fuzhou.json").read_text(encoding="utf8"))
-sites = data["sites"]
-catalog = {r["id"]: r for r in data["routes"]}
+CITY_FILES = {
+    "福州市": "fuzhou", "厦门市": "xiamen", "莆田市": "putian",
+    "三明市": "sanming", "泉州市": "quanzhou", "漳州市": "zhangzhou",
+    "南平市": "nanping", "龙岩市": "longyan", "宁德市": "ningde",
+}
+city_sites, catalog, route_city = {}, {}, {}
+for city, filename in CITY_FILES.items():
+    data = json.loads(Path(__file__).with_name(filename + ".json").read_text(encoding="utf8"))
+    city_sites[city] = data["sites"]
+    for route in data["routes"]:
+        tid = route["id"]
+        if tid in catalog or not 0 < tid < 100000:
+            raise ValueError(f"精选线路编号重复或越界 {tid}")
+        catalog[tid] = route
+        route_city[tid] = city
+sites = city_sites["福州市"]
+
+
+def request_city():
+    name = request.args.get("city", "福州市")
+    if name not in CITY_FILES:
+        abort(400, "暂不支持该线路城市")
+    return name
+
+
 schema = MetaData()
 cities = Table("trip_city", schema, Column("city", String(32), primary_key=True),
                Column("enabled", Integer, nullable=False))
@@ -37,28 +59,30 @@ def initialize():
             return
         schema.create_all(engine())
         with engine().begin() as db:
-            if not db.scalar(select(cities.c.city).where(cities.c.city == "福州市")):
-                db.execute(cities.insert().values(city="福州市", enabled=1))
+            known_cities = set(db.scalars(select(cities.c.city)))
+            for name in CITY_FILES.keys() - known_cities:
+                db.execute(cities.insert().values(city=name, enabled=1))
             known = set(db.scalars(select(publication.c.trip_id)))
             for tid in catalog.keys() - known:
-                db.execute(publication.insert().values(trip_id=tid, city="福州市", status="approved"))
+                db.execute(publication.insert().values(trip_id=tid, city=route_city[tid], status="approved"))
         current_app.extensions["trips_ready"] = True
 
 
-def available(db):
+def available(db, city=None):
     return set(db.scalars(select(publication.c.trip_id).join(
         cities, publication.c.city == cities.c.city).where(
-        cities.c.enabled == 1, publication.c.city == "福州市", publication.c.status == "approved")))
+        cities.c.enabled == 1, publication.c.city.in_([city] if city else CITY_FILES.keys()),
+        publication.c.status == "approved")))
 
 
-def describe(route):
+def describe(route, city):
     minutes = [0.] * len(TAGS)
     stops, districts = [], []
     gaps = total = penalty = 0
     for start, day in route["days"]:
         length = 0
         for sid, stay, gap in day:
-            site = sites[str(sid)]
+            site = city_sites[city][str(sid)]
             for tag in site["tags"]:
                 minutes[tag] += stay / len(site["tags"])
             stops.append(sid)
@@ -73,7 +97,7 @@ def describe(route):
                 quality=round(max(0, 15 - 6 * gaps / total - penalty), 1))
 
 
-plans = {tid: describe(r) for tid, r in catalog.items()}
+plans = {tid: describe(r, route_city[tid]) for tid, r in catalog.items()}
 
 
 def history(db, uid, live):
@@ -120,7 +144,8 @@ def score(plan, weights, state, ratings, prior, prefs):
 
 
 # 按省与城市注册下钻目标，未开通的城市沿用景点列表。
-CITY_PAGES = {"福州市": {"province": "福建省", "city": "福州市", "path": "/trips"}}
+CITY_PAGES = {name: dict(province="福建省", city=name, path="/trips" if name == "福州市"
+                         else "/trips?city=" + name) for name in CITY_FILES}
 
 
 @trips.get("/cities")
@@ -129,13 +154,16 @@ def open_cities():
     with engine().connect() as db:
         query = select(cities.c.city).join(publication, cities.c.city == publication.c.city).where(
             cities.c.enabled == 1, publication.c.status == "approved").distinct()
-        return ok([CITY_PAGES[name] for name in db.scalars(query) if name in CITY_PAGES])
+        opened = set(db.scalars(query))
+        return ok([page for name, page in CITY_PAGES.items() if name in opened])
 
 
 @trips.get("")
 def recommendations():
     args = request.args
-    check_keys(args, ("district", "scope", "duration", "budget", "mode", "pace", "people", "tag"))
+    check_keys(args, ("city", "district", "scope", "duration", "budget", "mode", "pace", "people", "tag"))
+    city = request_city()
+    sites = city_sites[city]
     budget = args.get("budget", "")
     if budget and (not budget.isascii() or not budget.isdigit() or len(budget) > 6):
         abort(400, "预算应为非负整数")
@@ -146,9 +174,9 @@ def recommendations():
         uid = user["user_id"] if user else None
         weights = interest_weights(preferences(user), *snapshot(db, uid)) if user else interest_weights(
             ["自然风光", "历史古迹"], [])
-        from .studio import admin, community_plans
-        public = available(db)
-        active = {**plans, **community_plans(db, public - plans.keys())}
+        from .studio import community_plans
+        public = available(db, city)
+        active = {**plans, **community_plans(db, public - plans.keys(), city)}
         live = public & active.keys()
         states, ratings, prior = history(db, uid, live)
     vector = [weights[t] for t in TAGS]
@@ -167,7 +195,7 @@ def recommendations():
             continue
         items.append(score(plan, vector, states.get(tid, {}), ratings[tid], prior, prefs))
     items.sort(key=lambda r: (-r["score"], r["id"]))
-    return ok(dict(items=items, tags=TAGS, total=len(live), can_manage=bool(user and admin(user)),
+    return ok(dict(city=city, items=items, tags=TAGS, total=len(live), can_manage=bool(user and trip_admin(user)),
                    sites={str(i): {k: v for k, v in sites[str(i)].items() if k != "tags"}
                           for i in {s for p in items for s in p["stops"]}}))
 
@@ -187,7 +215,7 @@ def behavior(tid):
     initialize()
     with engine().begin() as db:
         user = current_user(db, lock=True)
-        if tid not in available(db):
+        if tid not in available(db, request_city()):
             abort(404, "线路未开放")
         db.execute(events.insert().values(user_id=user["user_id"], trip_id=tid, action=action,
                                          stars=stars, created_at=datetime.now()))

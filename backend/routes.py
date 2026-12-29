@@ -11,7 +11,7 @@ from .database import events, spots, users
 from .history import snapshot, split_tags, spot_state
 from .photos import enrich_photo
 from .http_utils import (
-    auth_response, body, check_keys, current_user, number, ok, profile_values, record, require_owner,
+    auth_response, body, check_keys, current_user, number, ok, profile_values, record, require_owner, spot_admin,
 )
 
 api = Blueprint("api", __name__, url_prefix="/api")
@@ -89,6 +89,7 @@ def profile():
         tags = preferences(user)
         data = {k: user[k] for k in ("user_id", "username", "budget_level", "prefer_season")}
         data["prefer_tags"] = tags
+        data["spot_admin"] = spot_admin(user)
         if editing:
             data["updated"] = True
         return ok(data)

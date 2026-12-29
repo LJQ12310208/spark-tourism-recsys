@@ -197,6 +197,7 @@
 
       <!-- 右侧功能区 -->
       <div class="flex items-center gap-2 flex-wrap">
+        <a id="spotStudioLink" href="/spot-studio" class="px-3 py-1.5 rounded-xl text-xs font-semibold bg-[#1B524A] text-white hover:bg-[#287564]">＋ 新增景点</a>
         <div class="flex items-center gap-1.5 bg-[#F4F7F5] border border-[#1B524A]/12 rounded-xl px-2.5 py-1.5 text-xs">
           <i data-lucide="ticket" class="w-3.5 h-3.5 text-[#2C7A6E]"></i>
           <label for="priceFilter" class="text-[#5C706C] hidden sm:inline">票价</label>
@@ -245,6 +246,12 @@
               <span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>
               中国完整版图 · 省市交互推荐
             </span>
+            <a id="crossCityLink" href="/trips/preview" hidden class="rounded-xl bg-[#1B524A] text-white hover:bg-[#143F39] shadow-sm transition">
+              <span class="flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold">
+                <i data-lucide="route" class="w-4 h-4"></i>跨市游
+                <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+              </span>
+            </a>
             <span id="mapHintText" class="hidden md:inline text-[11px] text-[#5C706C] bg-white/90 px-2.5 py-1 rounded-full border border-[#1B524A]/10">
               悬停省市预览图文 · 点击下钻市级地图
             </span>
@@ -467,6 +474,7 @@
           <div id="profileTagGrid" class="grid grid-cols-3 gap-2"></div>
         </div>
         <a href="/trips?studio=1" class="block rounded-xl bg-[#e6f3ed] text-[#1B524A] px-4 py-3 text-sm font-bold">我的线路与投稿　→</a>
+        <a id="spotProfileLink" href="/spot-studio?tab=mine" class="block rounded-xl bg-[#e6f3ed] text-[#1B524A] px-4 py-3 text-sm font-bold">我的景点投稿　→</a>
         <div class="flex items-center justify-between gap-3 pt-2">
           <button id="btnLogout" type="button" class="px-4 py-2 rounded-xl border border-red-200 text-red-600 hover:bg-red-50 text-xs font-semibold transition">
             退出登录
@@ -537,8 +545,12 @@
       return `data:image/svg+xml;charset=UTF-8,${encodeURIComponent(svg)}`;
     }
 
+    function validSpotPhoto(url) {
+      return url && (/^\/api\/spot-submissions\/[1-9]\d*\/photo$/.test(url) ||
+        (/^https?:\/\//i.test(url.trim()) && !/["'<>]/.test(url)));
+    }
     function getSpotImageUrl(spot) {
-      if (spot.img_url && /^https?:\/\//i.test(spot.img_url.trim()) && !/["'<>]/.test(spot.img_url)) return spot.img_url.trim();
+      if (validSpotPhoto(spot.img_url)) return spot.img_url.trim();
       const primaryTag = (spot.tags && spot.tags[0]) || "自然风光";
       return buildScenicSvgDataUri(primaryTag, spot.spot_id || 1);
     }
@@ -571,7 +583,7 @@
       if (!img) return;
       let targetUrl = DEFAULT_BACKDROP_IMG;
       if (APP_STATE.level === "province" && items && items.length) {
-        const candidate = items.find(s => s.img_url && /^https?:\/\//.test(s.img_url.trim()));
+        const candidate = items.find(s => validSpotPhoto(s.img_url));
         if (candidate) targetUrl = getSpotImageUrl(candidate);
       }
       if (img.dataset.activeSrc === targetUrl) return;
@@ -948,6 +960,8 @@
     }
 
     async function refreshUserWeightsAndUI(profileResponse) {
+      document.getElementById("spotStudioLink").textContent = APP_STATE.user?.spot_admin ? "景点审核" : "＋ 新增景点";
+      document.getElementById("spotProfileLink").textContent = APP_STATE.user?.spot_admin ? "景点审核　→" : "我的景点投稿　→";
       clearHoverCache();
       if (APP_STATE.user) {
         const res = profileResponse || await ApiClient.getProfile(APP_STATE.user);
@@ -1269,6 +1283,8 @@
       const backFloat = document.getElementById("btnReturnChinaFloat");
       const badge = document.getElementById("mapLevelBadge");
       const hint = document.getElementById("mapHintText");
+      const isFujian = APP_STATE.level === "province" && APP_STATE.currentProvince?.adcode === "350000";
+      document.getElementById("crossCityLink").hidden = !isFujian;
 
       if (APP_STATE.level === "china") {
         sep1.classList.add("hidden");
@@ -1284,7 +1300,7 @@
         btnProv.textContent = APP_STATE.currentProvince.full;
         backFloat.classList.remove("hidden");
         badge.innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-[#F5B971]"></span>${APP_STATE.currentProvince.full} · 市级视图`;
-        hint.textContent = "点击已开放线路的城市探索区县，其他城市查看景点";
+        hint.textContent = isFujian ? "点击城市查看单市线路，或选择跨市游" : "点击城市查看景点";
 
         if (APP_STATE.selectedCity) {
           sep2.classList.remove("hidden");
@@ -1444,6 +1460,14 @@
       renderSouthChinaSeaMap(svg.append("g"), w, h, APP_STATE.geoCache["china"], true);
     }
 
+    // 从线路页返回时恢复省份和已选城市，不再次触发跳转。
+    function rememberMap(city) {
+      const back = new URL(location.pathname, location.origin);
+      back.searchParams.set("province", APP_STATE.currentProvince.adcode);
+      if (city) back.searchParams.set("city", city);
+      history.replaceState(null, "", back);
+    }
+
     let cityRequest = 0;
     async function enterCity(name) {
       const requestId = ++cityRequest;
@@ -1453,12 +1477,7 @@
       const entry = result.code === 200 && result.data.find(item =>
         normalizeProvince(item.province) === province.short && normalizeCity(item.city) === normalizeCity(name));
       if (entry) {
-        // 返回时恢复原来的省市与景点抽屉，不再次触发线路跳转。
-        const back = new URL(location.href);
-        back.searchParams.delete("showLogin");
-        back.searchParams.set("province", province.adcode);
-        back.searchParams.set("city", name);
-        history.replaceState(null, "", back);
+        rememberMap(name);
         location.assign(entry.path);
         return;
       }
@@ -1746,6 +1765,7 @@
 
       try {
         const json = await fetchFirstAvailableGeoJson(`prov_${meta.pinyin}`, [
+          ...(meta.adcode === "350000" ? ["/fujian.json"] : []),
           `https://fastly.jsdelivr.net/npm/echarts@4.9.0/map/json/province/${meta.pinyin}.json`,
           `https://gcore.jsdelivr.net/npm/echarts@4.9.0/map/json/province/${meta.pinyin}.json`,
           `https://cdn.jsdelivr.net/npm/echarts@4.9.0/map/json/province/${meta.pinyin}.json`,
@@ -1924,6 +1944,11 @@
       document.getElementById("btnBrandHome").addEventListener("click", () => renderChinaMap(false));
       document.getElementById("btnBackChina").addEventListener("click", () => renderChinaMap(false));
       document.getElementById("btnReturnChinaFloat").addEventListener("click", () => renderChinaMap(false));
+      document.getElementById("crossCityLink").addEventListener("click", event => {
+        if (!event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey) {
+          rememberMap(APP_STATE.selectedCity);
+        }
+      });
       document.getElementById("btnCrumbProvince").addEventListener("click", async () => {
         if (APP_STATE.currentProvince) {
           APP_STATE.selectedCity = null;
@@ -2004,13 +2029,15 @@
       openGalleryDrawer();
       const query = new URLSearchParams(location.search);
       const province = PROVINCE_META.find(p => p.adcode === query.get("province"));
-      if (province && APP_STATE.user) {
+      if (province && (APP_STATE.user || province.adcode === "350000")) {
         APP_STATE.level = "province";
         APP_STATE.currentProvince = province;
         APP_STATE.selectedCity = query.get("city");
         history.replaceState(null, "", location.pathname);
       }
       await refreshUserWeightsAndUI(restored);
+      const spotId = Number(query.get("spot"));
+      if (Number.isInteger(spotId) && spotId > 0) await openSpotDetailModal(spotId);
     });
   </script>
 </body>

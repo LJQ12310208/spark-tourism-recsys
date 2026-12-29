@@ -2,6 +2,13 @@ function escapeHtml(value){
   return String(value??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'","&#39;");
 }
 const $ = id => document.getElementById(id);
+const requestedCity = new URLSearchParams(location.search).get('city') || '福州市';
+const cityLink = [...$('tripCities').children].find(a=>a.dataset.city===requestedCity);
+const cityName = cityLink?.textContent;
+function tripRequest(path, method, body){
+  const params = new URLSearchParams({city:requestedCity});
+  return Auth.request('trips/'+path+'?'+params,method,body);
+}
 const APP_STATE = {user:null, regSelectedTags:[], pendingAction:null};
 const form = $('filters'), fields = form.elements;
 let geo, data, visible=[], view='all', seq=0, current, selected=0, toastTimer;
@@ -48,7 +55,7 @@ document.addEventListener('error',e=>{
 
 async function refreshUserWeightsAndUI(){
   const n=++seq;
-  const params=new URLSearchParams();
+  const params=new URLSearchParams({city:requestedCity});
   for(const [k,v] of new FormData(form)) if(v && !['district','scope'].includes(k))params.set(k,v);
   const res=await Auth.request('trips?'+params);
   if(n!==seq)return;
@@ -58,6 +65,7 @@ async function refreshUserWeightsAndUI(){
   data=res.data;
   $('btnLogout').hidden=!APP_STATE.user;
   $('adminLink').hidden=!data.can_manage;
+  $('spotLink').textContent=APP_STATE.user?.spot_admin?'景点审核':'＋ 新增景点';
   $('account').textContent=APP_STATE.user?.username||'登录 / 注册';
   $('identity').textContent=APP_STATE.user?'已按你的兴趣排序':'游客 · 默认兴趣';
   render();
@@ -73,7 +81,7 @@ function render(){
   const pool=data.items.filter(r=>view==='all'||r[view]);
   if(view==='last_view')pool.sort((a,b)=>b.last_view-a.last_view);
   visible=pool.filter(r=>!area||(r.districts.includes(area)&&(!fields.scope.value||r.districts.length===1)));
-  $('heading').textContent=(area||'福州')+'精选线路';
+  $('heading').textContent=(area||cityName)+'精选线路';
   $('count').textContent=visible.length+' / '+data.total+' 条';
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('chosen',b.dataset.view===view));
   drawMap(pool,area);
@@ -85,7 +93,7 @@ function render(){
     <div class="copy"><strong>${escapeHtml(r.title)}</strong>${r.submission?'<span class="chip">社区投稿</span>':''}<p>${stops.map(s=>s.name).join(' → ')}</p>
     ${[r.mode,r.pace,...r.people].map(t=>'<span class="chip">'+t+'</span>').join('')}
     <div class="row"><span>${r.duration} · ${stops.length} 站</span><span class="cost">约 ¥${r.cost} / 人</span></div></div></article>`;
-  }).join('')||'<div class="empty">'+(!data.total?'福州线路暂未开放':'当前没有符合条件的线路，可重置筛选或切换列表。')+'</div>';
+  }).join('')||'<div class="empty">'+(!data.total?cityName+'线路暂未开放':'当前没有符合条件的线路，可重置筛选或切换列表。')+'</div>';
   for(const el of $('cards').children){
     if(!el.dataset.id)continue;
     const id=Number(el.dataset.id);
@@ -100,12 +108,21 @@ function drawMap(pool,area){
   const inArea=name=>pool.filter(r=>!name||r.districts.includes(name));
   function tip(name){
     const rows=name===area?visible:inArea(name);
-    $('mapTip').innerHTML='<b>'+(name||'福州市')+' · '+rows.length+' 条</b>'+rows.slice(0,3).map(r=>
+    $('mapTip').innerHTML='<b>'+(name||requestedCity)+' · '+rows.length+' 条</b>'+rows.slice(0,3).map(r=>
       '<button data-id="'+r.id+'">'+escapeHtml(r.title)+'　'+r.score+' 分</button>').join('');
     for(const b of $('mapTip').querySelectorAll('button'))b.onclick=()=>openTrip(+b.dataset.id);
   }
   tip(area);
   const offsets={'鼓楼区':[-21,-14],'台江区':[-23,5],'仓山区':[-20,22],'晋安区':[9,-36],'马尾区':[24,-12],'长乐区':[26,5],'闽侯县':[-32,-38]};
+  if(requestedCity==='泉州市')Object.assign(offsets,{
+    '南安市':[-12,-12],'鲤城区':[-40,8],'丰泽区':[33,8],'洛江区':[-8,-40],
+    '惠安县':[23,-1],'泉港区':[8,-10],'晋江市':[-19,20],'石狮市':[23,17]
+  });
+  if(requestedCity==='三明市')Object.assign(offsets,{'宁化县':[-15,-6],'清流县':[9,10]});
+  if(requestedCity==='厦门市')Object.assign(offsets,{'海沧区':[-15,0],'湖里区':[15,0]});
+  if(requestedCity==='莆田市')Object.assign(offsets,{'城厢区':[-29,-8],'荔城区':[7,16],'涵江区':[10,-14]});
+  if(requestedCity==='漳州市')Object.assign(offsets,{'芗城区':[-17,-14],'龙文区':[12,3],'龙海区':[27,13],'长泰区':[19,-10]});
+  if(requestedCity==='宁德市')Object.assign(offsets,{'福安市':[6,4],'柘荣县':[-6,-7]});
   for(const f of geo.features){
     const name=f.properties.name, n=inArea(name).length;
     svg.append('path').attr('d',path(f)).attr('tabindex',0).attr('role','button').attr('aria-label',name+' '+n+'条')
@@ -131,7 +148,7 @@ async function act(id,action,stars){
 async function saveAction(id,action,stars){
   if(!plan(id))return;
   if(action==='toggle')action=plan(id).favorite?'unfav':'fav';
-  const res=await Auth.request('trips/'+id+'/behavior','POST',{action,stars});
+  const res=await tripRequest(id+'/behavior','POST',{action,stars});
   if(res.code!==200){
     if($('detail').open)$('meta').textContent=res.msg;
     else showToast(res.msg);
@@ -144,7 +161,7 @@ function openTrip(id){
   current=id; selected=0;
   const r=plan(id);
   $('name').textContent=r.title;
-  $('meta').textContent='福州精选　/　'+r.duration+'　·　'+r.mode+'　·　约 ¥'+r.cost+' / 人';
+  $('meta').textContent=cityName+(r.submission?'社区投稿':'精选')+'　/　'+r.duration+'　·　'+r.mode+'　·　约 ¥'+r.cost+' / 人';
   $('detail').showModal(); $('detail').scrollTop=0;
   feedback(r); switchPanel(0); highlight(0);
   if(APP_STATE.user)act(id,'view');
@@ -225,12 +242,24 @@ function switchPanel(n){
   let out;
   if(n===0)out=timeline(r);
   if(n===1)out='<p>人均参考预算 · 人民币</p>'+r.costs.map((v,i)=>line(['门票与体验','当地交通','餐饮','住宿'][i],'¥ '+v)).join('')+
-    line('预计合计','¥ '+r.cost)+'<p>按所列行程估算，不含出发地往返福州的交通。预算为零表示未另留费用，实际价格请以现场为准。</p>';
+    line('预计合计','¥ '+r.cost)+'<p>按所列行程估算，不含出发地往返目的地的交通。预算为零表示未另留费用，实际价格请以现场为准。</p>';
   $('panel').innerHTML=out; $('panel').scrollTop=0;
   document.querySelectorAll('.stop').forEach(b=>b.onclick=()=>highlight(+b.dataset.i));
 }
 async function init(){
-  const [status,map]=await Promise.all([Auth.request('health'),fetch('./fuzhou.json').then(r=>r.json())]);
+  if(!cityLink){
+    $('cards').textContent='该城市尚未开通，请从顶部选择城市。';
+    $('createTrip').hidden=true;
+    return;
+  }
+  cityLink.setAttribute('aria-current','page');
+  document.title='智游中国 · '+cityName+'线路推荐';
+  $('cityLabel').textContent='福建省　/　'+requestedCity;
+  $('cityName').textContent=cityName;
+  $('returnMap').href+='&city='+encodeURIComponent(requestedCity);
+  fields.district.options[0].textContent='全'+cityName;
+  $('mapNote').textContent=cityName==='福州'?'平潭沿用景点库分区':'站点含估算坐标，路线仅示意游览顺序';
+  const [status,map]=await Promise.all([Auth.request('health'),fetch('./'+cityLink.dataset.map+'.json').then(r=>r.json())]);
   geo=map;
   await Auth.restore();
   options('district',geo.features.map(f=>f.properties.name));
@@ -243,6 +272,11 @@ async function init(){
   options('tag',data.tags);
   Auth.bind(status.data?.mode==='mock');
   Studio.bind();
+  const tripId=Number(new URLSearchParams(location.search).get('trip'));
+  if(tripId){
+    if(plan(tripId))openTrip(tripId);
+    else showToast('该线路已下架，请选择其他线路');
+  }
   $('account').onclick=()=>APP_STATE.user?location.assign('/') : Auth.open();
   $('city').onclick=()=>district('');
   $('close').onclick=()=>$('detail').close();

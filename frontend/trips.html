@@ -15,26 +15,40 @@
 </head>
 <body>
 <header><div class="wrap bar">
-<a href="/" class="brand"><span>榕</span>智游中国</a>
-<nav><a href="/?province=350000&amp;city=福州市">← 返回福建地图</a></nav>
+<a href="/" class="brand"><span>闽</span>智游中国</a>
+<nav><a id="returnMap" href="/?province=350000">← 福建地图</a></nav>
+<a href="/trips/preview" class="crossLink">跨市游 ↗</a>
+<a href="/spot-studio" id="spotLink">＋ 新增景点</a>
 <button id="studioLink">我的投稿</button><button id="adminLink" hidden>线路管理</button>
 <button id="account">登录 / 注册</button><button id="btnLogout" hidden>退出</button>
-</div></header>
+</div>
+<nav class="wrap" id="tripCities" aria-label="切换线路城市">
+  <a href="/trips" data-city="福州市" data-map="fuzhou">福州</a>
+  <a href="/trips?city=厦门市" data-city="厦门市" data-map="xiamen">厦门</a>
+  <a href="/trips?city=莆田市" data-city="莆田市" data-map="putian">莆田</a>
+  <a href="/trips?city=三明市" data-city="三明市" data-map="sanming">三明</a>
+  <a href="/trips?city=泉州市" data-city="泉州市" data-map="quanzhou">泉州</a>
+  <a href="/trips?city=漳州市" data-city="漳州市" data-map="zhangzhou">漳州</a>
+  <a href="/trips?city=南平市" data-city="南平市" data-map="nanping">南平</a>
+  <a href="/trips?city=龙岩市" data-city="龙岩市" data-map="longyan">龙岩</a>
+  <a href="/trips?city=宁德市" data-city="宁德市" data-map="ningde">宁德</a>
+</nav>
+</header>
 <section id="studio" hidden class="wrap"></section>
 <main class="wrap">
 <section class="atlas">
-<div class="row"><span class="eyebrow">福建省　/　福州市</span><button id="city">全市线路 ↺</button></div>
-<h1>福州<span>区县地图</span></h1>
+<div class="row"><span class="eyebrow" id="cityLabel"></span><button id="city">全市线路 ↺</button></div>
+<h1><b id="cityName"></b><span>区县地图</span></h1>
 <p>选择区县看线路，悬停预览当地推荐</p>
 <div id="districtMap"></div>
 <div id="mapTip"></div>
-<footer>首期仅开放福州 · 平潭沿用景点库分区<br>区县边界来源　DataV</footer>
+<footer><span id="mapNote"></span><br>区县边界来源　DataV</footer>
 </section>
 <section class="results">
-<div class="row title"><h2 id="heading">福州精选线路</h2><button id="createTrip" class="primary">＋ 发布线路</button><span id="count"></span></div>
+<div class="row title"><h2 id="heading">精选线路</h2><button id="createTrip" class="primary">＋ 发布线路</button><span id="count"></span></div>
 <form id="filters">
 <div class="filters">
-<select name="district" aria-label="地区"><option value="">全福州</option></select>
+<select name="district" aria-label="地区"><option value="">全市</option></select>
 <select name="scope" aria-label="范围" hidden><option value="">包含本区县</option><option value="local">仅本区县</option></select>
 <select name="duration" aria-label="时间"><option value="">游玩时间</option></select>
 <select name="budget" aria-label="预算"><option value="">人均预算</option><option value="50">≤ 50 元</option><option value="100">≤ 100 元</option><option value="200">≤ 200 元</option><option value="400">≤ 400 元</option></select>

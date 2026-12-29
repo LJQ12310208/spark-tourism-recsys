@@ -6,7 +6,7 @@ import unittest
 from PIL import Image
 
 from .app import create_app
-from .trips import sites
+from .trips import CITY_FILES, sites
 
 
 class StudioTests(unittest.TestCase):
@@ -111,6 +111,41 @@ class StudioTests(unittest.TestCase):
             res = self.client.put("/api/trips/city", headers=head, json=dict(enabled=False))
             self.assertEqual(res.status_code, code)
         self.assertEqual(self.feed(), [])
-        self.assertEqual(self.client.get("/api/trips/cities").json["data"], [])
+        self.assertEqual({item["city"] for item in self.client.get("/api/trips/cities").json["data"]},
+                         set(CITY_FILES) - {"福州市"})
         self.client.put("/api/trips/city", headers=self.manager, json=dict(enabled=True))
         self.assertEqual(len(self.feed()), 30)
+
+    def test_submission_city_isolation(self):
+        def workspace(city, headers):
+            return self.client.get("/api/trips/studio", headers=headers, query_string={"city": city}).json["data"]
+
+        def send(city, **extra):
+            return self.client.post("/api/trips/submissions", headers=self.owner, query_string={"city": city},
+                                    data=dict(route=json.dumps(self.route), **extra), content_type="multipart/form-data")
+
+        def feed(city):
+            return self.client.get("/api/trips", query_string={"city": city}).json["data"]["items"]
+
+        for city in CITY_FILES.keys() - {"福州市"}:
+            other = "泉州市" if city == "三明市" else "三明市"
+            store = workspace(city, self.manager)
+            self.assertEqual(len(store["official"]), 30)
+            a, b = [s["id"] for s in store["sites"][:2]]
+            self.route["title"] = city + "双站游"
+            self.route["days"] = [["09:00", [[a, 60, 0], [b, 60, 20]]]]
+            self.assertEqual(send(other).status_code, 400)
+            draft = send(city, status="draft").json["data"]
+            self.assertEqual(send(city, source=str(draft["submission"])).status_code, 200)
+            pending = workspace(city, self.manager)["submissions"][0]
+            self.assertEqual(pending["status"], "pending")
+            self.assertNotIn(pending["id"], [r["id"] for r in workspace(other, self.owner)["mine"]])
+            self.assertEqual(len(feed(city)), 30)
+            path = f"/api/trips/{pending['id']}/review"
+            payload = dict(decision="approve", submission=pending["submission"])
+            for target, code in [(other, 404), (city, 200)]:
+                self.assertEqual(self.client.post(path, headers=self.manager, json=payload,
+                                                   query_string={"city": target}).status_code, code)
+            self.assertIn(pending["id"], [r["id"] for r in feed(city)])
+            self.assertNotIn(pending["id"], [r["id"] for r in feed(other)])
+            self.assertEqual(len(self.feed()), 30)

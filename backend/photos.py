@@ -16,6 +16,8 @@ PLACEHOLDERS = {
 
 def photo_url(value):
     url = (value or "").strip()
+    if re.fullmatch(r"/api/spot-submissions/[1-9]\d*/photo", url):
+        return url
     if (url.startswith(("https://", "http://")) and not any(c in url for c in "\"'<>")
             and url.partition("?")[0].rsplit("/", 1)[-1] not in PLACEHOLDERS):
         return url

@@ -25,6 +25,10 @@ class Catalog:
         self.expires = 0
         self.data = None
 
+    def invalidate(self):
+        with self.lock:
+            self.expires = 0
+
     def read(self):
         with self.lock:
             if self.data is not None and monotonic() < self.expires:

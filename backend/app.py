@@ -12,8 +12,9 @@ from werkzeug.exceptions import HTTPException
 
 from .database import make_engine, mysql_url, schema
 from .routes import api
-from .trips import trips
+from .trips import CITY_FILES, trips
 from .studio import studio
+from .spot_studio import spot_studio
 from .dashboard import dashboard
 from .explore import Catalog, explore
 from .sample_data import init_demo
@@ -60,6 +61,7 @@ def create_app(config=None):
     app.register_blueprint(api)
     app.register_blueprint(trips)
     app.register_blueprint(studio)
+    app.register_blueprint(spot_studio)
     app.register_blueprint(dashboard)
     app.extensions["spot_catalog"] = Catalog()
     app.register_blueprint(explore)
@@ -80,14 +82,35 @@ def create_app(config=None):
     def trip_page():
         return send_from_directory(ROOT.parent / "frontend", "trips.html")
 
+    @app.get("/trips/preview")
+    def trip_preview():
+        return send_from_directory(ROOT.parent / "frontend", "preview.html")
+
+    @app.get("/spot-studio")
+    def spot_page():
+        return send_from_directory(ROOT.parent / "frontend", "spot-studio.html")
+
+    @app.get("/spot-studio.js")
+    @app.get("/spot-studio.css")
+    def spot_assets():
+        mime = "text/css" if request.path.endswith(".css") else "text/javascript"
+        return send_from_directory(ROOT.parent / "frontend", request.path[1:], mimetype=mime)
+
     @app.get("/studio.js")
     @app.get("/studio.css")
     @app.get("/trips.css")
     @app.get("/trips.js")
-    @app.get("/fuzhou.json")
+    @app.get("/preview.css")
+    @app.get("/preview.js")
     def trip_asset():
-        mime = {"/studio.js": "text/javascript", "/studio.css": "text/css", "/trips.css": "text/css", "/trips.js": "text/javascript", "/fuzhou.json": "application/json"}
-        return send_from_directory(ROOT.parent / "frontend", request.path[1:], mimetype=mime[request.path])
+        mime = "text/css" if request.path.endswith(".css") else "text/javascript"
+        return send_from_directory(ROOT.parent / "frontend", request.path[1:], mimetype=mime)
+
+    def trip_map():
+        return send_from_directory(ROOT.parent / "frontend", request.path[1:], mimetype="application/json")
+
+    for slug in ("fujian", *CITY_FILES.values()):
+        app.add_url_rule(f"/{slug}.json", view_func=trip_map)
 
     @app.get("/auth.js")
     def auth_script():

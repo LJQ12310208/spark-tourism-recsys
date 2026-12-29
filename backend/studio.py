@@ -1,19 +1,19 @@
-"""福州线路投稿、图片与审核。公开记录与每次投稿版本分别保存。"""
+"""城市线路投稿、图片与审核。公开记录与每次投稿版本分别保存。"""
 import base64
 import io
 import json
 import re
 from datetime import datetime
 
-from flask import Blueprint, Response, abort, current_app, request
+from flask import Blueprint, Response, abort, request
 from PIL import Image, ImageOps
 from sqlalchemy import Column, DateTime, Integer, LargeBinary, String, Table, Text, select
 from sqlalchemy.dialects.mysql import MEDIUMBLOB
 
 from .database import users
-from .http_utils import body, check_keys, current_user, ok
+from .http_utils import body, check_keys, current_user, ok, trip_admin
 from .routes import engine
-from .trips import available, cities, describe, initialize, plans, publication, schema, sites
+from .trips import available, cities, city_sites, describe, initialize, plans, publication, request_city, schema
 
 studio = Blueprint("studio", __name__, url_prefix="/api/trips")
 versions = Table("trip_submission", schema,
@@ -33,15 +33,9 @@ CHOICES = dict(duration=["半日", "一日", "两日", "夜游"], mode=["步行"
                pace=["轻松", "适中", "紧凑"], people=["独自", "朋友", "家庭", "亲子", "情侣"])
 
 
-def admin(user):
-    if current_app.config["MODE"] == "mock":
-        return user["user_id"] == 900001 and user["username"] == "demo_admin"
-    return user["user_id"] in current_app.config["TRIP_ADMIN_IDS"]
-
-
 def require_admin(db):
     user = current_user(db)
-    if not admin(user):
+    if not trip_admin(user):
         abort(403, "仅线路管理员可操作")
     return user["user_id"]
 
@@ -56,7 +50,7 @@ def number(n, low, high):
     return type(n) is int and low <= n <= high
 
 
-def validate(obj):
+def validate(obj, city):
     if not isinstance(obj, dict):
         abort(400, "请提交线路信息")
     check_keys(obj, ("title", "intro", "duration", "mode", "pace", "people", "days", "costs"))
@@ -89,8 +83,8 @@ def validate(obj):
             if not isinstance(stop, list) or len(stop) != 3:
                 abort(400, "站点格式错误")
             sid, stay, gap = stop
-            if type(sid) is not int or str(sid) not in sites or sid in seen:
-                abort(400, "请从福州站点库选择不同景点")
+            if type(sid) is not int or str(sid) not in city_sites[city] or sid in seen:
+                abort(400, f"请从{city}站点库选择不同景点")
             if not number(stay, 5, 600) or not number(gap, 0, 360) or (i == 0 and gap):
                 abort(400, "停留时间或转场时间无效")
             seen.add(sid)
@@ -136,35 +130,39 @@ def version_rows(db, condition):
                    created=r["created"].strftime("%Y-%m-%d %H:%M"), remark=r["remark"] or "")
 
 
-def community_plans(db, ids):
+def community_plans(db, ids, city):
     if not ids:
         return {}
-    return {r["id"]: describe(r) for r in version_rows(db, (versions.c.status == "approved") &
+    return {r["id"]: describe(r, city) for r in version_rows(db, (versions.c.status == "approved") &
                                                        versions.c.trip_id.in_(ids))}
 
 
 @studio.get("/studio")
 def workspace():
+    city = request_city()
     initialize()
     with engine().connect() as db:
         user = current_user(db)
-        manager = admin(user)
-        condition = versions.c.author_id == user["user_id"]
+        manager = trip_admin(user)
+        in_city = versions.c.trip_id.in_(select(publication.c.trip_id).where(publication.c.city == city))
+        condition = (versions.c.author_id == user["user_id"]) & in_city
         mine = list(version_rows(db, condition & (versions.c.status != "superseded")))
-        payload = dict(mine=mine, admin=manager, choices=CHOICES,
+        payload = dict(city=city, mine=mine, admin=manager, choices=CHOICES,
                        sites=[dict(id=s["id"], name=s["name"], district=s["district"], image=s["image"])
-                              for s in sites.values()])
+                              for s in city_sites[city].values()])
         if manager:
-            published = dict(db.execute(select(publication.c.trip_id, publication.c.status)).all())
-            payload.update(enabled=bool(db.scalar(select(cities.c.enabled).where(cities.c.city == "福州市"))),
-                           submissions=list(version_rows(db, versions.c.status != "draft")),
+            published = dict(db.execute(select(publication.c.trip_id, publication.c.status)
+                                        .where(publication.c.city == city)).all())
+            payload.update(enabled=bool(db.scalar(select(cities.c.enabled).where(cities.c.city == city))),
+                           submissions=list(version_rows(db, in_city & (versions.c.status != "draft"))),
                            official=[dict(id=k, title=v["title"], status=published[k],
-                                          districts=v["districts"]) for k, v in plans.items()])
+                                          districts=v["districts"]) for k, v in plans.items() if k in published])
         return ok(payload)
 
 
 @studio.post("/submissions")
 def submit():
+    city = request_city()
     initialize()
     with engine().connect() as db:
         uid = current_user(db)["user_id"]
@@ -172,7 +170,7 @@ def submit():
     if request.mimetype != "multipart/form-data":
         abort(400, "请使用线路投稿表单")
     try:
-        obj = validate(json.loads(request.form.get("route", "")))
+        obj = validate(json.loads(request.form.get("route", "")), city)
         keep = json.loads(request.form.get("keep", "[]"))
         order = json.loads(request.form.get("order", "null"))
     except (ValueError, RecursionError):
@@ -195,6 +193,8 @@ def submit():
             if not original or original.author_id != uid:
                 abort(403, "只能编辑自己的投稿")
             tid = original.trip_id
+            if db.scalar(select(publication.c.city).where(publication.c.trip_id == tid)) != city:
+                abort(400, "不能跨城市修改线路")
             latest = db.scalar(select(versions.c.id).where(versions.c.trip_id == tid)
                                .order_by(versions.c.id.desc()).limit(1))
             if latest != original.id or original.status == "pending":
@@ -220,7 +220,7 @@ def submit():
         if tid is None:
             tid = 100000 + vid
             db.execute(versions.update().where(versions.c.id == vid).values(trip_id=tid))
-            db.execute(publication.insert().values(trip_id=tid, city="福州市", author_id=uid, status="unpublished"))
+            db.execute(publication.insert().values(trip_id=tid, city=city, author_id=uid, status="unpublished"))
         for image in images:
             db.execute(photos.insert().values(version=vid, image=image))
         return ok(dict(id=tid, submission=vid, status=status))
@@ -238,7 +238,7 @@ def review(tid):
             abort(400, "操作无效")
         reason = text_field(obj.get("remark", ""), 300, 1 if decision in ("reject", "offline") else 0)
         pub = db.execute(select(publication).where(publication.c.trip_id == tid).with_for_update()).first()
-        if not pub:
+        if not pub or pub.city != request_city():
             abort(404, "线路不存在")
         if pub.author_id == reviewer:
             abort(403, "不能审核自己的线路")
@@ -280,8 +280,9 @@ def city_switch():
         check_keys(obj, ("enabled",))
         if type(obj.get("enabled")) is not bool:
             abort(400, "开放状态无效")
-        db.execute(cities.update().where(cities.c.city == "福州市").values(enabled=int(obj["enabled"])))
-        return ok(obj)
+        city = request_city()
+        db.execute(cities.update().where(cities.c.city == city).values(enabled=int(obj["enabled"])))
+        return ok(dict(city=city, **obj))
 
 
 @studio.get("/photos/<int:pid>")
@@ -297,7 +298,7 @@ def photo(pid):
             abort(404, "图片不存在")
         if preview:
             user = current_user(db)
-            if user["user_id"] != row.author_id and (not admin(user) or row.status in ("draft", "superseded")):
+            if user["user_id"] != row.author_id and (not trip_admin(user) or row.status in ("draft", "superseded")):
                 abort(403, "无权查看图片")
             return ok(base64.b64encode(row.image).decode("ascii"))
         if row.status != "approved" or row.trip_id not in available(db):
