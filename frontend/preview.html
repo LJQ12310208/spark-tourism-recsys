@@ -19,24 +19,31 @@
   <main>
     <div class="heading">
       <div><p class="label">福建省　/　定制行程</p><h1>福建跨市游</h1></div>
-      <p id="summary" aria-live="polite">正在读取已上架线路…</p>
+      <p id="summary" aria-live="polite">请选择至少两座城市</p>
     </div>
     <section id="picker" aria-label="选择目的地">
       <div class="choices"><b id="count">选择想去的城市</b><button id="all">全选</button><button id="clear">清空</button></div>
       <div id="cities"></div>
+      <div id="sequence" hidden>
+        <div class="choices"><b>游玩顺序</b><span>拖动城市或点击箭头调整</span><button id="resetOrder">恢复自动排序</button></div>
+        <div id="stops" aria-live="polite"></div>
+      </div>
       <div class="preferences">
         <label>出发城市<select id="start"></select></label>
         <label>游玩天数<select id="duration"><option value="">自动 · 每城一天</option></select></label>
         <label>人均总预算（元）<input id="limit" type="number" min="1" step="1" placeholder="不限"></label>
         <label>出行方式<select id="mode"><option value="auto">自动推荐</option><option value="rail">高铁 + 公交步行</option><option value="car">自驾</option></select></label>
-        <button id="plan" disabled>推荐行程 →</button>
+        <div class="actions">
+          <button id="manual" disabled>自己规划</button>
+          <button id="plan" disabled>推荐行程 →</button>
+        </div>
       </div>
       <div id="info" role="status"></div>
     </section>
     <div id="content" hidden>
       <section class="atlas" aria-label="跨市路线图">
         <h2 id="order"></h2>
-        <p>点击城市编号，查看该市首日行程</p>
+        <p>点击编号查看首日行程，再次点击或点击空白处收起</p>
         <svg id="map" viewBox="0 0 520 424" role="group" aria-label="福建省城市顺序示意图"></svg>
         <div class="costs">
           <div>市内游玩<b id="local"></b></div>
@@ -47,9 +54,46 @@
       </section>
       <section aria-label="逐日行程">
         <div id="days"></div>
-        <p class="note">每城至少一天，换城日安排半日游。市内费用沿用线路估价，住宿按每人每晚 ¥160 估算。城际时间与费用按市中心直线距离和出行方式估算，自驾按单人用车计。未含出发地往返，不代表实际车次、道路或票价，请在出行前核实。</p>
+        <p class="note">每城至少一天，换城日安排半日游。推荐线路采用市内费用估价，自选行程按填写的费用计算，住宿按每人每晚 ¥160 估算。城际时间与费用按市中心直线距离和出行方式估算，自驾按单人用车计。未含出发地往返，不代表实际车次、道路或票价，请在出行前核实。</p>
       </section>
     </div>
   </main>
+  <dialog id="allocation" aria-labelledby="allocationTitle">
+    <form id="splitForm">
+      <div class="bar"><h2 id="allocationTitle">分配游玩天数</h2><button type="button" data-close aria-label="取消">×</button></div>
+      <div id="cityDays"></div>
+      <div class="bar"><span id="remaining" role="status"></span><button class="primary">开始选景点</button></div>
+    </form>
+  </dialog>
+  <dialog id="editor" aria-labelledby="editTitle">
+    <form id="editForm">
+      <div class="bar">
+        <div><h2 id="editTitle"></h2><p id="timeHint"></p></div>
+        <button type="button" data-close aria-label="取消编辑">×</button>
+      </div>
+      <div class="workbench">
+        <section class="catalog">
+          <h3>挑选景点 <small id="rankHint"></small></h3>
+          <div class="filters">
+            <input id="query" type="search" aria-label="搜索景点" placeholder="搜索景点名称">
+            <select id="district" aria-label="筛选区县"></select>
+          </div>
+          <div id="options"></div>
+        </section>
+        <section class="schedule">
+          <h3>当天安排 <button type="button" id="emptyDay">清空当天</button></h3>
+          <div class="filters">
+            <label>出发时间<input id="departure" type="time" required></label>
+            <label>市内人均费用（元）<input id="spend" type="number" min="0" max="999999" placeholder="待填，含餐饮和交通"></label>
+          </div>
+          <div id="visits"></div>
+        </section>
+      </div>
+      <div class="bar">
+        <div id="feedback" role="status"></div>
+        <button class="primary" id="applyDay">保存当天</button>
+      </div>
+    </form>
+  </dialog>
 </body>
 </html>

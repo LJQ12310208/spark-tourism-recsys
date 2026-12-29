@@ -69,7 +69,7 @@ li small{margin-left:auto;color:var(--muted);white-space:nowrap}
   ol{margin:0 12px 12px}
   li{gap:8px;font-size:13px}
 }
-@media(max-width:410px){nav a:nth-child(2){display:none}}
+@media(max-width:350px){nav{gap:6px}nav .brand b{display:none}}
 #picker{background:white;padding:16px 20px;border:1px solid var(--line);border-radius:18px;margin-bottom:22px}
 .choices{display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:14px}
 .choices b{margin-right:auto;font-size:15px}
@@ -79,6 +79,13 @@ li small{margin-left:auto;color:var(--muted);white-space:nowrap}
 #cities button:hover{border-color:var(--green)}
 #cities [aria-pressed=true]{background:#def0e6;color:#155544;font-weight:bold;border-color:#67a58b}
 #cities [aria-pressed=true]::before{content:'✓ '}
+#sequence{border-top:1px solid var(--line);padding:10px 0 14px}
+#sequence .choices span{font-size:12px;color:var(--muted)}
+#stops{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+#stops div{display:flex;align-items:center;background:#edf6f0;border-radius:10px;color:var(--green);cursor:grab}
+#stops span{font-size:14px;font-weight:bold;user-select:none}
+#stops button{width:34px;height:38px;font-size:18px;border-radius:9px}
+#stops button:enabled:hover,#stops .target{background:#c7e7d5}
 #picker button:disabled{opacity:.5;cursor:default}
 .preferences{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) auto;gap:12px;align-items:end}
 .preferences label{font-size:13px;font-weight:bold}
@@ -89,7 +96,7 @@ li small{margin-left:auto;color:var(--muted);white-space:nowrap}
 #plan{background:var(--green);color:white;padding:8px 19px;font-weight:bold;border-radius:10px}
 #plan:hover{background:#104f43}
 .tools button:disabled{color:var(--muted);cursor:default;text-decoration:none;font-weight:400}
-@media(max-width:900px){.preferences{grid-template-columns:repeat(2,minmax(0,1fr))}#plan{grid-column:1/-1}}
+@media(max-width:900px){.preferences{grid-template-columns:repeat(2,minmax(0,1fr))}.actions{grid-column:1/-1}}
 #order{font-size:20px;text-wrap:balance;word-break:keep-all}
 .dayHead span:first-child{min-width:44px}
 @media(max-width:760px){
@@ -98,4 +105,58 @@ li small{margin-left:auto;color:var(--muted);white-space:nowrap}
   .choices{gap:8px}
   #info{order:3;width:100%}
   #plan{padding:9px 12px}
+}
+
+.actions,.filters,.bar,dialog h3,.visitHead,.timing,#cityDays label{display:flex;align-items:center;gap:10px}
+.actions button{flex:1;white-space:nowrap}
+#manual{border:1px solid #72a08e;color:var(--green);font-weight:bold;padding:7px 16px;border-radius:10px}
+#manual:hover,.editDay:hover{background:#e2f2e9}
+.tools{flex-wrap:wrap;gap:10px}
+.editDay{background:#e6f2eb;border-radius:8px;padding:6px 12px}
+#days .pending{padding:0 20px 14px;font-size:14px;color:var(--muted)}
+dialog{width:min(950px,96vw);border:0;border-radius:20px;padding:0;color:var(--ink);box-shadow:0 20px 90px #102f2e40}
+dialog::backdrop{background:#102f2e75}
+body:has(dialog[open]){overflow:hidden}
+dialog h2{font-size:20px}
+dialog h3,.bar,#cityDays label{justify-content:space-between}
+dialog h3{margin:0 0 12px;font-size:16px}
+dialog h3 small,dialog p,#feedback,#remaining,.timing,.filters label{font-size:13px;color:var(--muted);font-weight:400}
+dialog button{color:var(--green);font-weight:bold}
+dialog button:disabled{opacity:.45;cursor:default}
+.bar{padding:16px 22px;border-bottom:1px solid var(--line)}
+.bar:last-child{background:#f6f9f7;border-top:1px solid var(--line);border-bottom:0}
+[data-close]{font:26px/1 sans-serif;width:36px;height:36px;border-radius:50%;background:#edf5ef;flex:none}
+.primary{background:var(--green);color:white;border-radius:10px;padding:9px 18px;flex:none}
+.workbench{display:grid;grid-template-columns:44% 1fr;height:min(560px,60dvh)}
+.workbench section{display:flex;flex-direction:column;min-height:0;min-width:0;padding:18px 22px}
+.catalog{background:#f7faf7;border-right:1px solid var(--line)}
+.filters{margin-bottom:12px;align-items:end}
+.filters>*{flex:1;min-width:0}
+dialog input,dialog select{border-radius:9px;border:1px solid #cddfd7;color:var(--ink);font:inherit;font-size:14px;padding:8px;background:white;min-width:0;max-width:100%;height:38px}
+.filters input{display:block;width:100%}
+#district{max-width:39%}
+#options,#visits,#cityDays{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#options button{width:100%;display:flex;align-items:center;gap:8px;text-align:left;padding:10px 6px;border-bottom:1px solid var(--line)}
+#options button:enabled:hover,.visitHead button:hover{background:#e3f0e9}
+#options small{display:block;font-size:12px;font-weight:400;color:var(--muted)}
+#options em{margin-left:auto;white-space:nowrap;font:normal 13px sans-serif}
+.visit{border:1px solid var(--line);padding:10px;border-radius:12px;margin-bottom:8px}
+.visitHead b{margin-right:auto;font-size:14px}
+.visitHead button{min-width:28px;min-height:30px;border-radius:6px}
+.visitHead button:last-child,#feedback.error{color:var(--rust)}
+.timing{margin-top:6px;flex-wrap:wrap}
+.timing input,#cityDays input{width:68px;height:32px;padding:4px}
+#emptyDay{font-size:13px}
+#allocation{width:min(420px,95vw)}
+#cityDays{max-height:52dvh;padding:10px 22px}
+#cityDays label{padding:6px 0}
+@media(max-width:700px){
+  .workbench{display:block;overflow:auto;height:60dvh}
+  .workbench section,.bar{padding:12px}
+  #options{max-height:22dvh}
+  #visits{overflow:visible}
+  dialog h2{font-size:17px}
+  .primary{padding:9px 12px}
+  .tools{padding:10px;font-size:13px}
+  .visitHead{gap:4px}
 }
