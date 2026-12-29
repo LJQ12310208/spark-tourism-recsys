@@ -92,3 +92,17 @@ test('自己规划支持分配天数、手选景点与推荐混排，恢复时�
     assert.equal(customRoute(first,mode,{...custom,visits}),null);
   }
 });
+
+test('已审核的新景点没有坐标或尚未加入推荐线路时也可自选',()=>{
+  const original=catalogs.get('福州市');
+  const id=2147483647;
+  const site={id,community:true,name:'湖畔公园',district:'区县待确认',point:null};
+  const data=[{...original,sites:{...original.sites,[id]:site}},catalogs.get('厦门市')];
+  const prefs={days:2,mode:'auto'};
+  const {itinerary,mode}=blankPlan(data,prefs,[1,1]);
+  const day=itinerary[0];
+  day.route=customRoute(day,mode,{start:'09:00',cost:null,visits:[[id,60,0]]});
+  assert.deepEqual(day.route.stops,[id]);
+  data[0].items=[{...original.items[0],stops:[id]},...original.items.slice(1)];
+  assert.ok(restorePlan(data,prefs,{transport:mode,routes:itinerary.map(dayRecord)}));
+});

@@ -13,7 +13,7 @@ from sqlalchemy.dialects.mysql import MEDIUMBLOB
 from .database import users
 from .http_utils import body, check_keys, current_user, ok, trip_admin
 from .routes import engine
-from .trips import available, cities, city_sites, describe, initialize, plans, publication, request_city, schema
+from .trips import available, cities, route_sites, describe, initialize, plans, publication, request_city, schema
 
 studio = Blueprint("studio", __name__, url_prefix="/api/trips")
 versions = Table("trip_submission", schema,
@@ -50,7 +50,31 @@ def number(n, low, high):
     return type(n) is int and low <= n <= high
 
 
-def validate(obj, city):
+def validate_day(day, city, sites, seen):
+    if not isinstance(day, list) or len(day) != 2:
+        abort(400, "行程格式错误")
+    start, stops = day
+    if not isinstance(start, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", start):
+        abort(400, "出发时间无效")
+    if not isinstance(stops, list) or not 1 <= len(stops) <= 10:
+        abort(400, "每天安排 1 至 10 站")
+    length = 0
+    for i, stop in enumerate(stops):
+        if not isinstance(stop, list) or len(stop) != 3:
+            abort(400, "站点格式错误")
+        sid, stay, gap = stop
+        if type(sid) is not int or str(sid) not in sites or sid in seen:
+            abort(400, f"请从{city}站点库选择不同景点")
+        if not number(stay, 5, 600) or not number(gap, 0, 360) or (i == 0 and gap):
+            abort(400, "停留时间或转场时间无效")
+        seen.add(sid)
+        length += stay + gap
+    if int(start[:2])*60 + int(start[3:]) + length > 1440:
+        abort(400, "行程超过午夜，请调整时间或分天安排")
+    return length
+
+
+def validate(obj, city, sites):
     if not isinstance(obj, dict):
         abort(400, "请提交线路信息")
     check_keys(obj, ("title", "intro", "duration", "mode", "pace", "people", "days", "costs"))
@@ -71,26 +95,7 @@ def validate(obj, city):
         abort(400, "天数与行程不符")
     seen = set()
     for day in days:
-        if not isinstance(day, list) or len(day) != 2:
-            abort(400, "行程格式错误")
-        start, stops = day
-        if not isinstance(start, str) or not re.fullmatch(r"(?:[01][0-9]|2[0-3]):[0-5][0-9]", start):
-            abort(400, "出发时间无效")
-        if not isinstance(stops, list) or not 1 <= len(stops) <= 10:
-            abort(400, "每天安排 1 至 10 站")
-        length = 0
-        for i, stop in enumerate(stops):
-            if not isinstance(stop, list) or len(stop) != 3:
-                abort(400, "站点格式错误")
-            sid, stay, gap = stop
-            if type(sid) is not int or str(sid) not in city_sites[city] or sid in seen:
-                abort(400, f"请从{city}站点库选择不同景点")
-            if not number(stay, 5, 600) or not number(gap, 0, 360) or (i == 0 and gap):
-                abort(400, "停留时间或转场时间无效")
-            seen.add(sid)
-            length += stay + gap
-        if int(start[:2])*60 + int(start[3:]) + length > 1440:
-            abort(400, "行程超过午夜，请调整时间或分天安排")
+        length = validate_day(day, city, sites, seen)
         if obj["duration"] == "半日" and length > 360:
             abort(400, "半日游请控制在 6 小时内")
     if len(seen) < 2:
@@ -130,10 +135,10 @@ def version_rows(db, condition):
                    created=r["created"].strftime("%Y-%m-%d %H:%M"), remark=r["remark"] or "")
 
 
-def community_plans(db, ids, city):
+def community_plans(db, ids, sites):
     if not ids:
         return {}
-    return {r["id"]: describe(r, city) for r in version_rows(db, (versions.c.status == "approved") &
+    return {r["id"]: describe(r, sites) for r in version_rows(db, (versions.c.status == "approved") &
                                                        versions.c.trip_id.in_(ids))}
 
 
@@ -148,8 +153,9 @@ def workspace():
         condition = (versions.c.author_id == user["user_id"]) & in_city
         mine = list(version_rows(db, condition & (versions.c.status != "superseded")))
         payload = dict(city=city, mine=mine, admin=manager, choices=CHOICES,
-                       sites=[dict(id=s["id"], name=s["name"], district=s["district"], image=s["image"])
-                              for s in city_sites[city].values()])
+                       sites=[dict(id=s["id"], name=s["name"], district=s["district"], image=s["image"],
+                                   community=s.get("community", False))
+                              for s in route_sites(db, city).values()])
         if manager:
             published = dict(db.execute(select(publication.c.trip_id, publication.c.status)
                                         .where(publication.c.city == city)).all())
@@ -166,11 +172,12 @@ def submit():
     initialize()
     with engine().connect() as db:
         uid = current_user(db)["user_id"]
+        sites = route_sites(db, city)
     request.max_content_length = 21*MB
     if request.mimetype != "multipart/form-data":
         abort(400, "请使用线路投稿表单")
     try:
-        obj = validate(json.loads(request.form.get("route", "")), city)
+        obj = validate(json.loads(request.form.get("route", "")), city, sites)
         keep = json.loads(request.form.get("keep", "[]"))
         order = json.loads(request.form.get("order", "null"))
     except (ValueError, RecursionError):

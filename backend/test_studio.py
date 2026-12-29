@@ -46,6 +46,34 @@ class StudioTests(unittest.TestCase):
     def feed(self):
         return self.client.get("/api/trips").json["data"]["items"]
 
+    def test_approved_spot_available_for_new_route(self):
+        url = "/api/spot-submissions"
+        get = self.client.get
+        def choices():
+            return self.state(self.owner)["sites"]
+        before = choices()
+        spot = dict(spot_name="湖畔公园", province="福建省", city="福州市", address="鼓楼区湖滨路",
+                    tags=["自然风光"], price=0, intro="沿湖散步")
+        sid = self.client.post(url, headers=self.owner, json=spot).json["data"]["id"]
+        self.assertEqual(choices(), before)
+        res = self.client.post(f"{url}/{sid}/review", headers=self.manager, json=dict(decision="approve"))
+        added = res.json["data"]["spot_id"]
+        self.assertEqual(choices()[0]["id"], added)
+        self.assertTrue(choices()[0]["community"])
+        self.assertIn(str(added), get("/api/trips").json["data"]["sites"])
+        other = get("/api/trips/studio?city=厦门市", headers=self.owner).json["data"]["sites"]
+        self.assertFalse(any(s["id"] == added for s in other))
+        self.route["days"][0][1][0][0] = added
+        draft = self.submit(status="draft").json["data"]
+        entry = self.submit(source=str(draft["submission"])).json["data"]
+        self.assertEqual(self.review(entry, "approve").status_code, 200)
+        data = get("/api/trips?district=鼓楼区").json["data"]
+        self.assertIn(entry["id"], [item["id"] for item in data["items"]])
+        site = data["sites"][str(added)]
+        self.assertEqual(site["name"], spot["spot_name"])
+        self.assertIsNone(site["point"])
+        self.assertNotIn("tags", site)
+
     def test_privacy_and_publish(self):
         result = self.submit([self.image]).json["data"]
         mine = self.state(self.owner)

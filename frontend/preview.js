@@ -1,5 +1,5 @@
 const byId = id => document.getElementById(id);
-const APP_STATE = {user:null};
+const APP_STATE = {user:null,regSelectedTags:[],pendingAction:null};
 const showToast = message => byId('info').textContent=message;
 const distance = (a,b) => d3.geoDistance(a,b)*6371;
 const centers = new Map();
@@ -53,13 +53,13 @@ function cityPool({city,items,sites},mode){
     return !(mode==='rail' && r.mode==='自驾' || mode==='car' && r.mode==='公交地铁');
   }).map(r=>{
     const [h,m]=r.days[0][0].split(':').map(Number);
-    const km=Math.max(...r.stops.map(id=>distance(centers.get(city),sites[id].point)));
+    const km=Math.max(0,...r.stops.filter(id=>sites[id].point).map(id=>distance(centers.get(city),sites[id].point)));
     const canLeave=r.duration==='半日' && h*60+m+r.minutes<=15*60;
     const rank=r.score+(r.duration==='一日'?10:0)-km*(mode==='car'?0.08:0.4);
     return {...r,rank,canLeave};
   }).sort((a,b)=>b.rank-a.rank);
   // 接口已按用户兴趣排序，去重后沿用这个顺序供手动挑选。
-  const picks=[...new Set(items.flatMap(r=>r.stops))].filter(id=>sites[id]?.district!=='金门县');
+  const picks=[...new Set([...items.flatMap(r=>r.stops),...Object.values(sites).filter(s=>s.community).map(s=>s.id)])].filter(id=>sites[id]?.district!=='金门县');
   return {city,sites,routes,picks};
 }
 
@@ -472,6 +472,7 @@ async function init(){
   for(const button of document.querySelectorAll('[data-close]')){
     button.onclick=()=>button.closest('dialog').close();
   }
+  await bindCross();
   manualOrder=saved?.manualOrder || null;
   updateChoices(false);
   if(saved){
@@ -560,6 +561,8 @@ function selectDay(day,fromMap=false){
 }
 
 function budget(){
+  const filled=journey.filter(d=>d.route.stops.length).length;
+  byId('progress').textContent=filled===journey.length?'已安排全部 '+filled+' 天':'已安排 '+filled+' / '+journey.length+' 天';
   journey.forEach((day,i)=>{
     const next=journey[i+1];
     const change=day.detail.querySelector('button');
@@ -592,7 +595,7 @@ function renderDay(day){
     day.head.querySelector('small').textContent=(r.stops.length?r.days[0][0]+' – '+clock(startMinutes(r.days[0][0])+r.minutes)+' · '+r.stops.length+' 站 · '+cost:'展开后自选景点或采用推荐线路')+(day.leaving?' · 15:00 前结束':'');
   }
   day.detail.querySelector('.pending').hidden=!!r.stops.length;
-  day.detail.querySelector('.editDay').textContent=r.custom && r.stops.length?'编辑景点':'自选景点';
+  day.detail.querySelector('.editDay').textContent=r.custom && r.stops.length?'添加 / 编辑景点':'自选景点';
   const list=day.detail.querySelector('ol');
   list.replaceChildren();
   const [start,stops]=r.days[0];
@@ -706,7 +709,7 @@ function editDay(day){
   });
   const areas=[...new Set(day.picks.map(id=>day.sites[id].district))];
   byId('editTitle').textContent='第 '+(index+1)+' 天 · '+day.city+'自选景点';
-  byId('timeHint').textContent=day.leaving?'当天需要换城，请在 15:00 前结束游玩。':'按游玩顺序添加，最多 10 站。';
+  byId('timeHint').textContent='可连续添加多个景点，每天最多 10 站。'+(day.leaving?'换城日请在 15:00 前结束。':'');
   byId('rankHint').textContent=APP_STATE.user?'按你的兴趣推荐':'按推荐线路排序';
   query.value='';
   district.replaceChildren(new Option('全部区县',''),...areas.map(a=>new Option(a,a)));
@@ -729,6 +732,41 @@ function editDay(day){
     return error?null:route;
   }
 
+  const next=byId('addNext');
+  function canAdd(id){
+    return !otherDays.has(id) && !visits.some(v=>v[0]===id);
+  }
+  function appendVisit(id){
+    if(visits.length>=10 || !canAdd(id))return;
+    visits.push([id,60,visits.length?20:0]);
+    // 精确搜索和只含一处景点的区县不应阻断下一次选择。
+    query.value='';
+    if(district.value && !day.picks.some(k=>day.sites[k].district===district.value && canAdd(k))){
+      district.value='';
+    }
+    drawVisits();
+    byId('visits').scrollTop=byId('visits').scrollHeight;
+  }
+  next.onclick=()=>{
+    query.value=district.value='';
+    drawOptions();
+    byId('options').scrollTop=0;
+    query.focus({preventScroll:true});
+    dialog.querySelector('.workbench').scrollTop=0;
+  };
+  // 输入法确认或搜索回车都不应触发整个表单提交。
+  query.onkeydown=e=>{
+    if(e.key!=='Enter' || e.isComposing)return;
+    e.preventDefault();
+    const term=query.value.trim().toLowerCase();
+    if(!term)return;
+    const matches=day.picks.filter(id=>canAdd(id) && (!district.value || district.value===day.sites[id].district)
+      && day.sites[id].name.toLowerCase().includes(term));
+    const exact=matches.find(id=>day.sites[id].name.toLowerCase()===term);
+    if(exact!==undefined || matches.length===1)appendVisit(exact??matches[0]);
+    else byId('options').querySelector('button:enabled')?.focus();
+  };
+
   function drawOptions(){
     const list=byId('options');
     list.replaceChildren();
@@ -746,17 +784,17 @@ function editDay(day){
       b.querySelector('em').textContent=otherDays.has(id)?'第 '+otherDays.get(id)+' 天已选':
         selected>=0?'已选 '+(selected+1):visits.length>=10?'已满':'＋ 添加';
       b.disabled=otherDays.has(id) || selected>=0 || visits.length>=10;
-      b.onclick=()=>{
-        visits.push([id,60,visits.length?20:0]);
-        drawVisits();
-        byId('visits').scrollTop=byId('visits').scrollHeight;
-      };
+      b.onclick=()=>appendVisit(id);
       list.append(b);
     }
     if(!list.children.length)list.textContent='没有匹配的景点，试试其他名称或区县。';
   }
 
   function drawVisits(){
+    byId('visitCount').textContent='已选 '+visits.length+' / 10 站';
+    next.hidden=!visits.length;
+    next.disabled=visits.length>=10 || !day.picks.some(canAdd);
+    next.textContent=visits.length>=10?'当天已满 10 站':next.disabled?'本市景点已全部安排':'＋ 继续添加第 '+(visits.length+1)+' 站';
     const list=byId('visits');
     list.replaceChildren();
     if(!visits.length)list.textContent='先从景点列表添加第一站，再安排游玩时间。';
@@ -807,6 +845,9 @@ function editDay(day){
     drawVisits();
   };
   query.oninput=district.onchange=drawOptions;
+  form.onkeydown=e=>{
+    if(e.key==='Enter' && e.target.tagName==='INPUT' && !e.isComposing)e.preventDefault();
+  };
   form.oninput=calculate;
   form.onsubmit=e=>{
     e.preventDefault();

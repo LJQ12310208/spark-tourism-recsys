@@ -9,6 +9,7 @@ from flask import Blueprint, abort, current_app, request
 from sqlalchemy import Column, DateTime, Integer, MetaData, String, Table, select
 
 from spark_jobs.recommender import TAGS, interest_weights
+from .database import spots
 from .history import snapshot
 from .http_utils import body, check_keys, current_user, ok, trip_admin
 from .routes import engine, preferences
@@ -57,6 +58,8 @@ def initialize():
     with lock:
         if current_app.extensions.get("trips_ready"):
             return
+        from .spot_studio import initialize as initialize_spots
+        initialize_spots()
         schema.create_all(engine())
         with engine().begin() as db:
             known_cities = set(db.scalars(select(cities.c.city)))
@@ -75,14 +78,36 @@ def available(db, city=None):
         publication.c.status == "approved")))
 
 
-def describe(route, city):
+def route_sites(db, city):
+    """按请求合并预置站点与该市已审核入库的景点，不修改共享的精选线路数据。"""
+    from .spot_studio import submissions
+    catalog_sites = city_sites[city]
+    districts = sorted({s["district"] for s in catalog_sites.values()})
+    s, c = spots.c, submissions.c
+    query = (select(s.spot_id, s.spot_name, s.tags, s.address, s.intro, s.img_url, s.lng, s.lat)
+             .select_from(submissions.join(spots, c.spot_id == s.spot_id))
+             .where(c.status == "approved", s.province.in_(["福建", "福建省"]),
+                    s.city.in_([city, city.removesuffix("市")]))
+             .order_by(c.reviewed.desc(), c.id.desc()))
+    added = {}
+    for row in db.execute(query):
+        district = next((name for name in districts if name in (row.address or "")), "区县待确认")
+        tags = [TAGS.index(t) for t in (row.tags or "").split(",") if t in TAGS]
+        point = [row.lng, row.lat] if row.lng and row.lat else None
+        added[str(row.spot_id)] = dict(id=row.spot_id, name=row.spot_name, district=district,
+            community=True, tags=tags, image=row.img_url, note=(row.intro or "")[:120],
+            location=row.address or "地址待确认", point=point)
+    return {**added, **catalog_sites}
+
+
+def describe(route, sites):
     minutes = [0.] * len(TAGS)
     stops, districts = [], []
     gaps = total = penalty = 0
     for start, day in route["days"]:
         length = 0
         for sid, stay, gap in day:
-            site = city_sites[city][str(sid)]
+            site = sites[str(sid)]
             for tag in site["tags"]:
                 minutes[tag] += stay / len(site["tags"])
             stops.append(sid)
@@ -93,11 +118,11 @@ def describe(route, city):
         penalty += max(0, length - 480) / 60
     return dict(**route, minutes=total, cost=sum(route["costs"]),
                 districts=list(dict.fromkeys(districts)), stops=stops,
-                vector=[round(v / sum(minutes), 5) for v in minutes],
+                vector=[round(v / (sum(minutes) or 1), 5) for v in minutes],
                 quality=round(max(0, 15 - 6 * gaps / total - penalty), 1))
 
 
-plans = {tid: describe(r, route_city[tid]) for tid, r in catalog.items()}
+plans = {tid: describe(r, city_sites[route_city[tid]]) for tid, r in catalog.items()}
 
 
 def history(db, uid, live):
@@ -123,7 +148,7 @@ def history(db, uid, live):
 
 def score(plan, weights, state, ratings, prior, prefs):
     vector = plan["vector"]
-    sim = sum(x*y for x, y in zip(weights, vector)) / (math.hypot(*weights) * math.hypot(*vector))
+    sim = sum(x*y for x, y in zip(weights, vector)) / (math.hypot(*weights) * math.hypot(*vector) or 1)
     stars = state.get("stars", 3)
     bonus = 2 * (stars - 3)
     if stars >= 3:
@@ -163,7 +188,6 @@ def recommendations():
     args = request.args
     check_keys(args, ("city", "district", "scope", "duration", "budget", "mode", "pace", "people", "tag"))
     city = request_city()
-    sites = city_sites[city]
     budget = args.get("budget", "")
     if budget and (not budget.isascii() or not budget.isdigit() or len(budget) > 6):
         abort(400, "预算应为非负整数")
@@ -176,7 +200,8 @@ def recommendations():
             ["自然风光", "历史古迹"], [])
         from .studio import community_plans
         public = available(db, city)
-        active = {**plans, **community_plans(db, public - plans.keys(), city)}
+        sites = route_sites(db, city) if public else {}
+        active = {**plans, **community_plans(db, public - plans.keys(), sites)}
         live = public & active.keys()
         states, ratings, prior = history(db, uid, live)
     vector = [weights[t] for t in TAGS]
@@ -195,9 +220,13 @@ def recommendations():
             continue
         items.append(score(plan, vector, states.get(tid, {}), ratings[tid], prior, prefs))
     items.sort(key=lambda r: (-r["score"], r["id"]))
+    ids = {sid for item in items for sid in item["stops"]}
+    # 跨市游自选也能使用尚未被任何线路引用的新景点。
+    if not set(args) - {"city"}:
+        ids.update(s["id"] for s in sites.values() if s.get("community"))
     return ok(dict(city=city, items=items, tags=TAGS, total=len(live), can_manage=bool(user and trip_admin(user)),
                    sites={str(i): {k: v for k, v in sites[str(i)].items() if k != "tags"}
-                          for i in {s for p in items for s in p["stops"]}}))
+                          for i in ids}))
 
 
 @trips.post("/<int:tid>/behavior")

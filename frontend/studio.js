@@ -46,7 +46,7 @@ const Studio=(()=>{
   function shell(title,sub,inner){
     root().innerHTML=`<div class="workHead"><div><small>${store.city}　/　${store.admin?'线路管理中心':'旅行创作中心'}</small>
       <h1>${title}</h1><p>${sub}</p></div><div>${btn('back','← 返回线路')}${!editor&&tab==='mine'?btn('new','＋ 新建线路','primary'):''}</div></div>
-      <div class="workNav">${Object.entries(names).filter(([k])=>k==='mine'||store.admin).map(([k,n])=>btn('tab:'+k,n,tab===k?'selected':'')).join('')}</div>
+      <div class="workNav">${Object.entries(names).filter(([k])=>k==='mine'||store.admin).map(([k,n])=>btn('tab:'+k,n,tab===k?'selected':'')).join('')}<a href="/trips/preview?library=mine">我的跨市行程</a>${store.admin?'<a href="/trips/preview?library=pending">跨市审核</a>':''}</div>
       ${inner}`;
   }
   function dashboard(){
@@ -76,7 +76,7 @@ const Studio=(()=>{
     $('resultsCount').textContent=items.length+' 条';
     $('works').innerHTML=items.map(r=>{
       const first=r.days?site(r.days[0][1][0][0]):null;
-      const image=r.photos?.length?'<img class="workPic" alt="封面" data-photo="'+r.photos[0]+'">':first?'<img class="workPic" referrerpolicy="no-referrer" src="'+first.image+'" alt="">':'';
+      const image=r.photos?.length?'<img class="workPic" alt="封面" data-photo="'+r.photos[0]+'">':first?.image?'<img class="workPic" referrerpolicy="no-referrer" src="'+esc(first.image)+'" alt="">':'';
       return `<article class="workCard row">${image}<div class="workBody"><small>${esc(r.author||'官方精选')}${stamp(r)}　${r.created||r.districts?.join(' · ')||''}</small>
       <h3>${esc(r.title)} <span class="badge ${r.status}">${status[r.status]}</span></h3>
       ${r.remark?'<p>处理意见　'+esc(r.remark)+'</p>':''}</div>
@@ -105,7 +105,7 @@ const Studio=(()=>{
       manage?(r.status==='approved'?btn('offline','下架线路','danger'):btn('restore','恢复上架','primary')):
       pending?btn('reject','驳回','danger')+btn('approve','通过并发布','primary'):'';
     shell(esc(r.title),esc(r.author)+stamp(r)+'　·　'+status[r.status],`<article class="workCard">
-      <div class="reviewGrid"><div><h3>行程安排</h3>${r.days.map(([t,stops],i)=>'<h4>第 '+(i+1)+' 天　'+t+' 出发</h4>'+stops.map(([id,n,gap],j)=>'<div class="reviewStop"><b>'+(j+1)+'　'+site(id).name+'</b><small>'+site(id).district+' · '+(gap?'转场 '+gap+' 分钟 · ':'')+'停留 '+n+' 分钟</small></div>').join('')).join('')}</div>
+      <div class="reviewGrid"><div><h3>行程安排</h3>${r.days.map(([t,stops],i)=>'<h4>第 '+(i+1)+' 天　'+t+' 出发</h4>'+stops.map(([id,n,gap],j)=>'<div class="reviewStop"><b>'+(j+1)+'　'+esc(site(id).name)+'</b><small>'+site(id).district+' · '+(gap?'转场 '+gap+' 分钟 · ':'')+'停留 '+n+' 分钟</small></div>').join('')).join('')}</div>
       <div><h3>出行信息</h3><p>${r.duration} · ${r.mode} · ${r.pace} · ${r.people.join('、')}</p>
       <h4>人均预算 ¥${r.costs.reduce((a,b)=>a+b)}</h4>${r.costs.map((n,i)=>['门票','交通','餐饮','住宿'][i]+' ¥'+n).join('　')}
       <p class="tripIntro">${esc(r.intro)||'未填写补充说明'}</p></div></div>
@@ -137,6 +137,7 @@ const Studio=(()=>{
       <label>线路介绍<textarea name="intro" maxlength="600" rows="4" placeholder="分享沿途看点、用餐建议与注意事项">${esc(editor.intro)}</textarea></label></section>
       <section class="workCard"><h3>02　行程安排</h3>
       <p>从${store.city}站点库中选择至少两个不同景点，可用箭头调整顺序。时间单位为分钟。</p>
+      <p>本市新景点审核通过后会列在「已审核新景点」中。 ${btn('refreshSites','刷新景点','bordered')} <small id="siteStatus" role="status"></small></p>
       <div id="days"></div></section></div><div>
       <section class="workCard"><h3>03　实景照片</h3><p>首张为封面。最多 4 张，每张不超过 5 MB。支持 JPG、PNG 和 WebP。未上传时使用站点图片。</p>
       <div id="uploads"></div><label class="drop">＋ 选择照片或拖到这里<input type="file" accept="image/jpeg,image/png,image/webp" multiple id="pick"></label>
@@ -160,16 +161,40 @@ const Studio=(()=>{
     drop.ondrop=e=>{e.preventDefault();pick(e.dataTransfer.files)};
     drawPics();window.scrollTo(0,0);
   }
+  function fillSites(select,id){
+    const groups=new Map();
+    select.replaceChildren(new Option('选择景点',''));
+    for(const s of store.sites){
+      const key=s.community?'已审核新景点':s.district;
+      if(!groups.has(key)){
+        const group=document.createElement('optgroup');
+        group.label=key;
+        groups.set(key,group);
+        select.append(group);
+      }
+      groups.get(key).append(new Option(s.name,s.id));
+    }
+    select.value=id?String(id):'';
+  }
+  async function refreshSites(){
+    const form=$('workForm');
+    const res=await tripRequest('studio');
+    if(!form || form!==$('workForm'))return;
+    if(res.code!==200){$('siteStatus').textContent=res.msg;return}
+    store.sites=res.data.sites;
+    for(const select of all('.waypoint select'))fillSites(select,select.value);
+    $('siteStatus').textContent='已刷新，共 '+store.sites.filter(s=>s.community).length+' 个已审核新景点';
+  }
   function addStop(d,[id,stay,gap]=[0,60,20]){
     const list=all('.stops')[d];
     if(list.children.length>=10)return showToast('每天最多 10 站');
     const node=document.createElement('div');
     node.className='waypoint';
-    const groups=[...new Set(store.sites.map(s=>s.district))];
-    node.innerHTML=`<label>景点<select required><option value="">选择景点</option>${groups.map(g=>'<optgroup label="'+g+'">'+store.sites.filter(s=>s.district===g).map(s=>'<option value="'+s.id+'" '+(s.id===id?'selected':'')+'>'+s.name+'</option>').join('')+'</optgroup>').join('')}</select></label>
+    node.innerHTML=`<label>景点<select required></select></label>
     <label>停留<input type="number" required min="5" max="600" value="${stay}"></label>
     <label>转场<input type="number" required min="0" max="360" value="${gap}"></label>
     <div><button type="button" title="上移">↑</button><button type="button" title="下移">↓</button><button type="button" title="移除">×</button></div>`;
+    fillSites(node.querySelector('select'),id);
     list.append(node);
     node.onclick=e=>{
       if(e.target.tagName!=='BUTTON')return;
@@ -247,10 +272,11 @@ const Studio=(()=>{
       await refreshUserWeightsAndUI();return;
     }
     if(action==='tab')return enter(arg);
-    if(action==='new')return compose();
+    if(action==='new')return enter('new');
     if(action==='list'){if(canLeave()){dirty=false;dashboard();window.scrollTo(0,0)}return}
     if(action==='show')return details(rows().find(r=>String(r.submission||'o'+r.id)===arg));
     if(action==='edit')return compose(editor);
+    if(action==='refreshSites')return refreshSites();
     if(action==='add'){dirty=true;addStop(+arg);sync();return}
     if(action==='draft')return save('draft');
     if(action==='remove'||action==='cover'){

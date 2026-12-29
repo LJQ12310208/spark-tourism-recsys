@@ -147,6 +147,11 @@ dialog input,dialog select{border-radius:9px;border:1px solid #cddfd7;color:var(
 .timing{margin-top:6px;flex-wrap:wrap}
 .timing input,#cityDays input{width:68px;height:32px;padding:4px}
 #emptyDay{font-size:13px}
+#visitCount{margin-right:auto;color:var(--green)}
+#addNext{flex:none;margin-top:10px;padding:8px;border-radius:9px;background:#edf6f0;border:1px dashed #89b49f;font-size:14px}
+#addNext:enabled:hover{background:#dcefe4}
+#addNext[hidden]{display:none}
+#options button:focus-visible{outline:2px solid var(--green);outline-offset:-2px}
 #allocation{width:min(420px,95vw)}
 #cityDays{max-height:52dvh;padding:10px 22px}
 #cityDays label{padding:6px 0}
@@ -159,4 +164,34 @@ dialog input,dialog select{border-radius:9px;border:1px solid #cddfd7;color:var(
   .primary{padding:9px 12px}
   .tools{padding:10px;font-size:13px}
   .visitHead{gap:4px}
+}
+
+.shelf,.finish,.crossTools,#crossActions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.shelf{margin:0 0 14px;color:var(--green);font-size:14px;font-weight:bold}
+.shelf button:hover,#crossActions button:not(.primary):hover{text-decoration:underline}
+#crossAccount{margin-left:auto}
+.finish{position:sticky;top:8px;z-index:2;background:white;border:1px solid var(--line);border-radius:16px;padding:12px 16px;margin-bottom:12px;box-shadow:0 4px 14px #1546350b}
+.finish div{margin-right:auto}
+.finish p{font-size:12px;color:var(--muted)}
+#confirmTrip,.crossTools button:not(.primary){border:1px solid #85b29e;border-radius:10px;color:var(--green);padding:8px 14px;font-weight:bold}
+#crossDialog{width:min(620px,95vw)}
+#crossDialog[open]{display:flex;flex-direction:column;max-height:90dvh}
+#crossBody{padding:16px 22px;overflow:auto;overscroll-behavior:contain;overflow-wrap:anywhere}
+#crossBody label{display:block;font-size:14px;margin-top:10px;font-weight:bold}
+#crossBody :is(input,textarea){display:block;width:100%;margin-top:4px;padding:8px;border:1px solid #cddfd7;border-radius:9px;font:inherit;font-weight:400;color:var(--ink)}
+#crossBody details{border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:10px}
+#crossBody summary{cursor:pointer;font-weight:bold}
+#crossBody summary small{display:block;color:var(--muted);font-weight:400}
+#crossMessage:not(:empty){padding:8px 20px;color:var(--green);background:#edf6f0}
+#crossActions{justify-content:flex-end}
+.routeSummary{padding:14px;margin:14px 0;background:#f4f8f4;border-radius:12px;font-size:14px}
+.routeSummary strong{color:var(--green)}
+.routeSummary b{display:block;margin-top:10px}
+.routeSummary small{color:var(--rust)}
+@media(max-width:600px){
+  .shelf{gap:10px;font-size:13px}
+  .finish{gap:6px;padding:10px;font-size:14px;top:0}
+  .finish .primary,#confirmTrip{padding:8px 10px}
+  #crossBody{padding:12px}
+  #crossActions{font-size:13px}
 }

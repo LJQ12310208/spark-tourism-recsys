@@ -42,7 +42,8 @@ function options(name,items){
   for(const value of items) fields[name].add(new Option(value,value));
 }
 function picture(site){
-  return '<img loading="lazy" referrerpolicy="no-referrer" src="'+site.image+'" alt="'+site.name+'" data-id="'+site.id+'">';
+  if(!site.image)return '实景照片暂不可用';
+  return '<img loading="lazy" referrerpolicy="no-referrer" src="'+escapeHtml(site.image)+'" alt="'+escapeHtml(site.name)+'" data-id="'+site.id+'">';
 }
 document.addEventListener('error',e=>{
   const img=e.target;
@@ -87,10 +88,10 @@ function render(){
   drawMap(pool,area);
   $('cards').innerHTML=visible.map(r=>{
     const stops=r.stops.map(id=>data.sites[id]);
-    const cover=r.photos?.length?{image:"/api/trips/photos/"+r.photos[0],name:"投稿封面",id:0}:stops.find(s=>!s.credit)||stops[0];
+    const cover=r.photos?.length?{image:"/api/trips/photos/"+r.photos[0],name:"投稿封面",id:0}:stops.find(s=>s.image&&!s.credit)||stops.find(s=>s.image)||stops[0];
     return `<article tabindex="0" role="button" data-id="${r.id}" aria-label="查看${escapeHtml(r.title)}">
     <div class="cover">${picture(cover)}<span>匹配 ${r.score} 分</span><button aria-label="收藏${escapeHtml(r.title)}" aria-pressed="${!!r.favorite}">${r.favorite?'♥':'♡'}</button><b>${r.districts.join(' · ')}</b></div>
-    <div class="copy"><strong>${escapeHtml(r.title)}</strong>${r.submission?'<span class="chip">社区投稿</span>':''}<p>${stops.map(s=>s.name).join(' → ')}</p>
+    <div class="copy"><strong>${escapeHtml(r.title)}</strong>${r.submission?'<span class="chip">社区投稿</span>':''}<p>${stops.map(s=>escapeHtml(s.name)).join(' → ')}</p>
     ${[r.mode,r.pace,...r.people].map(t=>'<span class="chip">'+t+'</span>').join('')}
     <div class="row"><span>${r.duration} · ${stops.length} 站</span><span class="cost">约 ¥${r.cost} / 人</span></div></div></article>`;
   }).join('')||'<div class="empty">'+(!data.total?cityName+'线路暂未开放':'当前没有符合条件的线路，可重置筛选或切换列表。')+'</div>';
@@ -176,11 +177,26 @@ function feedback(r){
 function highlight(i,scroll=false){
   selected=i;
   const r=plan(current), stops=r.stops.map(id=>data.sites[id]), site=stops[i];
-  $('hero').innerHTML=picture(site)+'<b>'+(i+1)+'　'+site.name+'</b>'+
+  $('hero').innerHTML=picture(site)+'<b>'+(i+1)+'　'+escapeHtml(site.name)+'</b>'+
     (site.credit?'<a href="'+site.credit+'" target="_blank" rel="noopener">作者与许可 ↗</a>':'');
   document.querySelectorAll('.stop').forEach((b,j)=>b.classList.toggle('active',i===j));
   if(scroll)document.querySelector('.stop.active')?.scrollIntoView({block:'nearest'});
   const svg=d3.select('#road').html('').append('svg').attr('viewBox','0 0 420 290');
+  if(stops.some(s=>!s.point)){
+    // 未录入坐标时只展示访问顺序，不在地图上虚构位置。
+    svg.append('text').attr('x',210).attr('y',32).attr('text-anchor','middle')
+      .text('部分站点暂无坐标 · 以下仅示意顺序');
+    stops.forEach((stop,j)=>{
+      const col=j%5, row=Math.floor(j/5);
+      const marker=svg.append('g').attr('transform','translate('+(52+col*79)+','+(78+row*56)+')')
+        .attr('role','button').attr('tabindex',0).attr('aria-label',stop.name)
+        .on('click',()=>choose(j)).on('keydown',e=>{if(e.key==='Enter')choose(j)});
+      marker.append('circle').attr('r',16).attr('fill',j===i?'#d56a2f':'#185346');
+      marker.append('text').attr('class','num').attr('y',4).text(j+1);
+      marker.append('title').text(stop.name);
+    });
+    return;
+  }
   const proj=d3.geoIdentity().reflectY(true).fitExtent([[68,42],[352,246]],{type:'MultiPoint',coordinates:stops.map(s=>s.point)});
   const path=d3.geoPath(proj);
   svg.selectAll('path').data(geo.features).join('path').attr('d',path).attr('fill',f=>r.districts.includes(f.properties.name)?'#c9e4d6':'#e2ece5').attr('stroke','#fff').attr('stroke-width',2);
@@ -227,7 +243,7 @@ function timeline(r){
       time+=gap;
       const s=data.sites[id];
       if(gap)out+='<div class="gap"><small>'+r.mode+' · 转场 / 休息预留 '+gap+' 分钟</small></div>';
-      out+='<button data-i="'+i+'" class="stop '+(i===selected?'active':'')+'"><strong>'+clock(time)+'</strong><div><b>'+(++i)+'　'+s.name+'</b><small>'+s.district+' · 停留 '+stay+' 分钟 · '+s.location+'</small>'+s.note+'</div></button>';
+      out+='<button data-i="'+i+'" class="stop '+(i===selected?'active':'')+'"><strong>'+clock(time)+'</strong><div><b>'+(++i)+'　'+escapeHtml(s.name)+'</b><small>'+s.district+' · 停留 '+stay+' 分钟 · '+escapeHtml(s.location)+'</small>'+escapeHtml(s.note)+'</div></button>';
       time+=stay;
     }
     out+='<p>'+clock(time)+'　预计结束</p>';

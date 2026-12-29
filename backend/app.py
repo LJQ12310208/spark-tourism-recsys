@@ -14,6 +14,7 @@ from .database import make_engine, mysql_url, schema
 from .routes import api
 from .trips import CITY_FILES, trips
 from .studio import studio
+from .cross_trips import cross
 from .spot_studio import spot_studio
 from .dashboard import dashboard
 from .explore import Catalog, explore
@@ -61,6 +62,7 @@ def create_app(config=None):
     app.register_blueprint(api)
     app.register_blueprint(trips)
     app.register_blueprint(studio)
+    app.register_blueprint(cross)
     app.register_blueprint(spot_studio)
     app.register_blueprint(dashboard)
     app.extensions["spot_catalog"] = Catalog()
@@ -101,6 +103,7 @@ def create_app(config=None):
     @app.get("/trips.css")
     @app.get("/trips.js")
     @app.get("/preview.css")
+    @app.get("/cross.js")
     @app.get("/preview.js")
     def trip_asset():
         mime = "text/css" if request.path.endswith(".css") else "text/javascript"

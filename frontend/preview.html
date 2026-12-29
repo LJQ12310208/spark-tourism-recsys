@@ -7,6 +7,8 @@
   <link rel="stylesheet" href="/preview.css">
   <script defer src="/d3.min.js"></script>
   <script defer src="/auth.js"></script>
+  <link rel="stylesheet" href="/auth.css">
+  <script defer src="/cross.js"></script>
   <script defer src="/preview.js"></script>
 </head>
 <body>
@@ -20,6 +22,12 @@
     <div class="heading">
       <div><p class="label">福建省　/　定制行程</p><h1>福建跨市游</h1></div>
       <p id="summary" aria-live="polite">请选择至少两座城市</p>
+    </div>
+    <div class="shelf" inert>
+      <button id="myJourneys">我的跨市行程</button>
+      <button id="publicJourneys">社区线路</button>
+      <button id="reviewJourneys" hidden>跨市审核</button>
+      <button id="crossAccount">登录 / 注册</button><button id="btnLogout" hidden>退出</button>
     </div>
     <section id="picker" aria-label="选择目的地">
       <div class="choices"><b id="count">选择想去的城市</b><button id="all">全选</button><button id="clear">清空</button></div>
@@ -53,11 +61,22 @@
         <p id="balance"></p>
       </section>
       <section aria-label="逐日行程">
+        <div class="finish">
+          <div><b>逐日行程</b><p id="progress"></p></div>
+          <button id="confirmTrip">确认行程</button>
+          <button id="publishTrip" class="primary">发布线路</button>
+        </div>
         <div id="days"></div>
         <p class="note">每城至少一天，换城日安排半日游。推荐线路采用市内费用估价，自选行程按填写的费用计算，住宿按每人每晚 ¥160 估算。城际时间与费用按市中心直线距离和出行方式估算，自驾按单人用车计。未含出发地往返，不代表实际车次、道路或票价，请在出行前核实。</p>
       </section>
     </div>
   </main>
+  <dialog id="crossDialog" aria-labelledby="crossTitle">
+    <div class="bar"><h2 id="crossTitle"></h2><button type="button" data-close aria-label="关闭">×</button></div>
+    <div id="crossBody"></div>
+    <p id="crossMessage" role="status"></p>
+    <div class="bar" id="crossActions"></div>
+  </dialog>
   <dialog id="allocation" aria-labelledby="allocationTitle">
     <form id="splitForm">
       <div class="bar"><h2 id="allocationTitle">分配游玩天数</h2><button type="button" data-close aria-label="取消">×</button></div>
@@ -81,12 +100,13 @@
           <div id="options"></div>
         </section>
         <section class="schedule">
-          <h3>当天安排 <button type="button" id="emptyDay">清空当天</button></h3>
+          <h3>当天安排 <small id="visitCount" aria-live="polite"></small><button type="button" id="emptyDay">清空当天</button></h3>
           <div class="filters">
             <label>出发时间<input id="departure" type="time" required></label>
             <label>市内人均费用（元）<input id="spend" type="number" min="0" max="999999" placeholder="待填，含餐饮和交通"></label>
           </div>
           <div id="visits"></div>
+          <button type="button" id="addNext">＋ 继续添加景点</button>
         </section>
       </div>
       <div class="bar">

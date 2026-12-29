@@ -83,7 +83,7 @@ def auth_response(user):
     token = jwt.encode({"sub": str(user["user_id"]), "iat": now, "exp": now + timedelta(hours=24)},
                        current_app.config["JWT_SECRET"], algorithm="HS256")
     return ok({"user_id": user["user_id"], "username": user["username"],
-               "prefer_tags": split_tags(user["prefer_tags"]), "token": token, "spot_admin": spot_admin(user)})
+               "prefer_tags": split_tags(user["prefer_tags"]), "token": token, "spot_admin": spot_admin(user), "trip_admin": trip_admin(user)})
 
 
 def current_user(db, *, optional=False, lock=False):
