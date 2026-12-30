@@ -25,6 +25,7 @@ data/models/
 .env
 *.pem
 *.key
+/deploy/workbuddy/device.sha256
 
 # 前端
 node_modules/

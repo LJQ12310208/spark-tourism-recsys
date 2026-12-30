@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }} · 智游中国教师查库</title>
+<style>
+*{box-sizing:border-box}body{margin:0 auto;max-width:1600px;padding:3vw;background:#f3f7f5;color:#173d38;font:15px/1.6 system-ui,"Microsoft YaHei",sans-serif}
+header,nav,footer,.tools{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header strong,.tools b{margin-right:auto}
+a,button,input{padding:7px 12px;border:1px solid #cdded9;color:#145c50;background:white;border-radius:8px;text-decoration:none;cursor:pointer;font:inherit}
+input{cursor:text;width:13em}.active,a:hover,button:hover{background:#105e50;color:white}nav{margin:24px 0}
+h1{margin-bottom:4px;font-size:24px}small,th span,p{color:#58756f;font-weight:400}
+section{overflow:auto;max-height:62vh;border:1px solid #dce7e3;border-radius:12px;margin:16px 0;background:white}
+table{font-size:14px;width:100%;border-spacing:0;text-align:left}th,td{padding:10px 14px;border-bottom:1px solid #e6eeea;white-space:nowrap}
+th{position:sticky;top:0;background:#e4f1ed}th span{display:block;font-size:12px}tr:hover{background:#f7fbf9}
+</style>
+<header><strong>智游中国　/　教师查库</strong><a href="/" target="_blank" rel="noopener">打开项目 ↗</a>
+<form method="post" action="/leave"><button>退出访问</button></form></header>
+<nav>{% for name, info in tables.items() %}<a href="?table={{ name }}" class="{{ 'active' if name==key else '' }}">{{ info[0] }}</a>{% endfor %}</nav>
+<h1>{{ title }}　<small>{{ key }}</small></h1>
+<p>本机 MySQL 实时只读 · 仅展示选定字段 · 刷新可查看最新变化</p>
+<div class="tools"><b>{{ "{:,}".format(total) }} 条记录</b>
+{% if key=='dim_scenic_spot' %}<form><input name="q" value="{{ keyword }}" placeholder="输入景点名称" maxlength="64"><button>搜索</button></form>{% endif %}
+<a href="{{ url_for('teacher_view',table=key,page=page,q=keyword) }}">刷新</a></div>
+<section><table><thead><tr>{% for col in columns %}<th>{{ col.name }}<span>{{ col.type }}{{ ' · 主键' if col.primary_key }}</span></th>{% endfor %}</tr></thead>
+<tbody>{% for row in rows %}<tr>{% for value in row %}<td>{{ value if value is not none else '—' }}</td>{% endfor %}</tr>{% else %}<tr><td colspan="{{ columns|length }}">暂无匹配记录</td></tr>{% endfor %}</tbody></table></section>
+<footer>{% if page>1 %}<a href="{{ url_for('teacher_view',table=key,page=page-1,q=keyword) }}">上一页</a>{% endif %}
+第 {{ page }} / {{ pages }} 页
+{% if page<pages %}<a href="{{ url_for('teacher_view',table=key,page=page+1,q=keyword) }}">下一页</a>{% endif %}</footer>
+</html>
