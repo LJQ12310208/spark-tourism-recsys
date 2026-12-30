@@ -114,7 +114,8 @@ def protect(app, student, teacher):
     def headers(response):
         response.headers.update({
             "Cache-Control": "private, no-store",
-            "Referrer-Policy": "no-referrer",
+            # 保留同源表单的 Origin，避免浏览器将其改为 null 后被 gate 拒绝。
+            "Referrer-Policy": "same-origin",
             "X-Content-Type-Options": "nosniff",
             "X-Frame-Options": "DENY",
             "X-Robots-Tag": "noindex, nofollow",

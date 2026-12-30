@@ -26,6 +26,23 @@ class ClassroomTest(unittest.TestCase):
         cls.app.extensions["db"].dispose()
         cls.folder.cleanup()
 
+    def test_browser_form_origin(self):
+        c = self.app.test_client()
+        origin = "https://classroom.example"
+        headers = {"Origin": origin, "Sec-Fetch-Site": "same-origin"}
+        for role, target in (("student", "/"), ("teacher", "/teacher")):
+            path = "/enter?db=1" if role == "teacher" else "/enter"
+            form = c.get(path, base_url=origin)
+            self.assertEqual(form.headers["Referrer-Policy"], "same-origin")
+            for bad in ({"Origin": "null"}, {"Sec-Fetch-Site": "cross-site"}):
+                denied = c.post(path, base_url=origin, headers={**headers, **bad}, data={"code": role})
+                self.assertEqual(denied.status_code, 403)
+            result = c.post(path, base_url=origin, headers=headers, data={"code": role})
+            self.assertEqual((result.status_code, result.location), (303, target))
+            with c.get(target, base_url=origin) as page:
+                self.assertEqual(page.status_code, 200)
+            self.assertEqual(c.post("/leave", base_url=origin, headers=headers).status_code, 303)
+
     def test_roles(self):
         c = self.app.test_client()
         self.assertEqual(c.get("/api/health").status_code, 403)
